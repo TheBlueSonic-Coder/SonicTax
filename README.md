@@ -1,10 +1,17 @@
 # SonicTax
 
-[![Website](https://img.shields.io/badge/Website-SonicTax-blue)](https://sonictax.bluesonichd.co.uk)
+[![Website](https://img.shields.io/badge/Website-SonicTax-orange)](https://sonictax.bluesonichd.co.uk)
 
 **v0.1.1** · [Release notes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
 SonicTax is a local UK investment tax calculator for individual investors using Interactive Brokers (IBKR). Import Activity Flex XML, review any missing or ambiguous evidence, and prepare investment income and capital gains workings for Self Assessment.
+
+## Why SonicTax ?
+
+I quickly discovered my investment and trading history was complicated and unable to find other CGT calculators that covered all my situations.
+Moving from  Google Sheet with complex JavaScript's to developing a full Python and SQLite then finally adding a front end GUI we are now here.
+
+Contributors are welcome! if you find a bug, have features / ideas, please open an **issue** or **pull request** 
 
 ## Quick Start — Windows
 
