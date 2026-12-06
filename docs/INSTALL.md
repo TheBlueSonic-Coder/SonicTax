@@ -1,35 +1,43 @@
-# Install and start SonicTax
+# Install and start SonicTax on Windows
 
-## Requirements
+Use Windows 11 x64, standard 64-bit CPython 3.14 and a web browser. macOS, Linux and Windows on Arm are unverified.
 
-Use Windows 11 x64, standard 64-bit CPython 3.14, PowerShell and a web browser. Download and extract the SonicTax source release into a local folder. The Windows dependency lock covers CPython 3.14 and is validated on this platform. macOS, Linux and Windows on Arm have no validated installation procedure in this release.
+1. Download the source ZIP for this release and use **Extract All** to put the entire release in a folder you can write to, such as a folder in Documents.
+2. If needed, install [Python 3.14 for Windows](https://www.python.org/downloads/windows/). Choose the standard **Windows installer (64-bit)** for Python 3.14 and tick **Add Python to PATH** if the installer offers it. If you use Python Install Manager, install the standard 64-bit 3.14 runtime.
+3. Double-click **Install SonicTax.cmd** in the extracted folder. Keep the window open while it creates `.venv` and downloads the locked dependencies. It verifies the wheel hashes and checks that installed dependency versions are compatible. If the script reports a problem, the window shows the error. Internet access is needed during installation.
+4. Double-click **Start Demo.cmd**. SonicTax opens your browser once the demo server is ready. In **Import**, download the sample Flex statement and use the [fictional transfer walkthrough](../sonictax/sonictax_static/demo/transfer-demo-walkthrough.md).
+5. Double-click **Start SonicTax.cmd** when you want to use your own investor store. Follow the [IBKR configuration and import guide](IBKR-FLEX.md).
 
-From the root of the extracted source, run the following in PowerShell.
+Keep each SonicTax command window open while using its browser tab. To stop that copy, select its command window and press **Ctrl+C**. Press **Y** if Windows asks whether to stop the batch job. Closing a browser tab leaves the server running.
+
+| Launcher | Data folder under `%LOCALAPPDATA%` | Local address |
+| --- | --- | --- |
+| Start SonicTax.cmd | `SonicTaxInvestor` | `http://127.0.0.1:8531/` |
+| Start Demo.cmd | `SonicTaxDemo` | `http://127.0.0.1:8530/` |
+
+Each launcher creates a database in a new or empty store and reopens compatible stores in place. If the data folder contains files but lacks a database, SonicTax stops with a message. If a port is occupied, use the existing browser tab if it belongs to the intended SonicTax session. Otherwise, stop the program using that port or choose another port with the manual command below. Both servers listen only on your computer.
+
+## Manual installation and startup
+
+Open PowerShell in the extracted folder. If the Python launcher is unavailable, substitute the full path to your standard 64-bit CPython 3.14 executable for `py -3.14`.
 
 ```powershell
 py -3.14 -m venv .venv
 $python = (Resolve-Path .\.venv\Scripts\python.exe).Path
-& $python -m pip install --require-hashes --only-binary=:all: -r .\sonictax\requirements-sonictax-win-x64.txt
-& $python -m pip check
+& $python -I -m pip --isolated install --require-hashes --only-binary=:all: --force-reinstall -r .\sonictax\requirements-sonictax-win-x64.txt
+& $python -I -m pip --isolated check
+& $python -E -s -B .\sonictax\start_windows.py demo
 ```
 
-If Python is installed without the Windows Python manager, use the full path to your CPython 3.14 executable for the first line. Installation downloads the dependencies from your package index. For an offline install, prepare the same locked wheels on a connected Windows x64 CPython 3.14 machine with `pip download --require-hashes --only-binary=:all: -r <requirements-file> --dest <wheelhouse>` and add `--no-index --find-links <wheelhouse>` to the install command on the offline computer.
+For an offline setup, prepare the same locked wheels on a connected Windows x64 CPython 3.14 computer using `pip download --require-hashes --only-binary=:all: -r <requirements-file> --dest <wheelhouse>`. Add `--no-index --find-links <wheelhouse>` to the manual install command on the offline computer.
 
-## Start with the fictional demo
-
-Use a new empty folder for the demo. The commands put it beside your normal per-user data and use a separate local port.
-
-```powershell
-$demoStore = Join-Path $env:LOCALAPPDATA 'SonicTaxDemo'
-& $python -B .\sonictax\run_sonictax.py --data-directory $demoStore --port 8530 --initialize
-```
-
-Open [SonicTax on this computer](http://127.0.0.1:8530/) and use the [fictional transfer walkthrough](../sonictax/sonictax_static/demo/transfer-demo-walkthrough.md). Keep the PowerShell window open while using SonicTax. Press Ctrl+C to stop it. For a later launch of that store, omit `--initialize`. If the demo store exists from an earlier run, reopen it or choose a different empty folder.
-
-## Start your own investor store
-
-After stopping the demo, choose a separate local folder. For example, use `$investorStore = Join-Path $env:LOCALAPPDATA 'SonicTaxInvestor'` and run the same command with `--data-directory $investorStore`. Use `--initialize` only for an empty store, then omit it on later launches. Use a different free port if you need to have both stores open at once. Keep a single SonicTax process per store.
+Use `investor` in place of `demo` for your own store. Add `--port 8532` to use another free local port. If you chose a different investor folder in an earlier release, use its full path with `--data-directory 'C:\Path To\Your Investor Store'`. Use this option only for the investor launcher. The demo always uses its dedicated folder.
 
 ## Back up and update
 
-Shut down SonicTax and back up the entire investor folder before updating. Extract the new app into a separate program folder and install its locked requirements. Test the new version against a private copy of your store before pointing it at the original. Keep the previous program and untouched backup together in case you need to roll back. Retain backups on storage you control.
+1. Stop SonicTax and copy the entire investor folder to a separate local backup location. Keep the previous program folder so you can return to it if needed.
+2. Extract the new release into a separate program folder and run **Install SonicTax.cmd** there. Installation touches the program's Python environment only.
+3. Start the new release. For a supported older database schema, the launcher first saves a verified copy to a sibling folder named after the store with `-upgrade-backups` appended. The command window shows the exact backup path. SonicTax stops if verification fails. Keep backups on storage you control.
+4. To restore, close SonicTax, move the current investor folder aside and copy the whole verified backup into a new folder at the original store location. Use the previous compatible program version with the restored store. Keep both copies until you have checked your imports, reviews and settings.
+
+See [data storage and privacy](PRIVACY.md) before sharing output or filing a public report.

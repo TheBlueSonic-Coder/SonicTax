@@ -1,6 +1,6 @@
 # SonicTax
 
-**v0.1.0** · [Release notes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
+**v0.1.1** · [Release notes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
 SonicTax is a local UK investment tax calculator for individual investors using Interactive Brokers (IBKR). Import Activity Flex XML, review any missing or ambiguous evidence, and prepare investment income and capital gains workings for Self Assessment.
 
@@ -17,11 +17,14 @@ The app displays provisional or unavailable figures where coverage, classificati
 
 ## Install and try it
 
-Tested on Windows 11 x64 with standard CPython 3.14. macOS, Linux and Windows on Arm are unverified. The installation guide covers dependency installation, launch and updates. Open the app in a browser on the same computer.
+Tested on Windows 11 x64 with standard 64-bit CPython 3.14. macOS, Linux and Windows on Arm are unverified.
 
-1. [Install and start SonicTax](docs/INSTALL.md).
-2. [Try the fictional transfer walkthrough](sonictax/sonictax_static/demo/transfer-demo-walkthrough.md) in a fresh demo store.
-3. [Configure and import an IBKR Activity Flex Query](docs/IBKR-FLEX.md) when you are ready to use your own local store.
+1. Download the source ZIP and extract the whole folder. Install 64-bit Python 3.14 if needed.
+2. Double-click **Install SonicTax.cmd**. It creates the local Python environment and installs the locked dependencies.
+3. Double-click **Start Demo.cmd** to open a separate fictional demo store in your browser. Follow the [fictional transfer walkthrough](sonictax/sonictax_static/demo/transfer-demo-walkthrough.md).
+4. Double-click **Start SonicTax.cmd** to use your investor store. Follow the [IBKR Activity Flex Query guide](docs/IBKR-FLEX.md) to import your statements.
+
+The [installation guide](docs/INSTALL.md) covers Python setup, manual commands, troubleshooting and updates.
 
 Read [data storage and privacy](docs/PRIVACY.md) before sharing any output. See [running the regression tests](docs/TESTING.md) and [third-party notices](THIRD-PARTY-NOTICES.md) for technical details.
 

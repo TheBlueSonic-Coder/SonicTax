@@ -1,6 +1,6 @@
 # Data storage and privacy
 
-SonicTax serves its interface on the loopback address `127.0.0.1`. Use it in a browser on the same computer. Your selected investor folder holds the SQLite database, imported Flex XML and source records, saved reviews and investor inputs, annual policy selections, local browser-session state and cached reference files. The default Windows location is `%LOCALAPPDATA%\SonicTax`. The installation guide uses explicit separate folders.
+SonicTax serves its interface on the loopback address `127.0.0.1`. Use it in a browser on the same computer. Your selected investor folder holds the SQLite database, imported Flex XML and source records, saved reviews and investor inputs, annual policy selections, local browser-session state and cached reference files. The Windows scripts use `%LOCALAPPDATA%\SonicTaxInvestor` and `%LOCALAPPDATA%\SonicTaxDemo`. These folders sit outside the extracted program.
 
 Treat the entire investor folder, original statements, backups and downloaded reports as financial records. Keep them on local storage you control and out of source checkouts, issue trackers and public screenshots. The fictional demo has its own empty store and invented figures. Review files and screenshots before sharing them, including hidden information such as account and transaction references or file metadata.
 
