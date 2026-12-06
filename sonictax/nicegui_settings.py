@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Saved calculation settings and investor-store reset controls."""
 from functools import partial
 

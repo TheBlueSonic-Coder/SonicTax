@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Shared input validation and exact decision construction for distribution forms."""
 import json
 import re

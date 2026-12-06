@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Read-only corporate-action grouping and status shared by both interfaces."""
 import re
 from collections import defaultdict

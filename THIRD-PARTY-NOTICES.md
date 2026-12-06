@@ -17,6 +17,6 @@ The source release provides version and hash requirements for software obtained 
 
 The policy files express SonicTax calculation rules and cite the relevant source material. They include UK public sector information, attributed to HM Revenue & Customs, HM Treasury and legislation.gov.uk as indicated by the policy citations. Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/). See the [GOV.UK reuse terms](https://www.gov.uk/help/terms-conditions) for scope and exceptions. No government department endorses SonicTax.
 
-SonicTax uses public TreasuryDirect evidence links where available. The source release does not include TreasuryDirect auction PDFs or a curated single-auction evidence index. The original publications are available from TreasuryDirect. See the [TreasuryDirect terms](https://www.treasurydirect.gov/legal-information/terms/).
+SonicTax uses public TreasuryDirect evidence links where available. The public source release uses those links. The separate standalone archive may include preserved TreasuryDirect auction PDFs and their local evidence index. The PDFs originate from the US Treasury Bureau of the Fiscal Service and retain their source markings. See the [TreasuryDirect terms](https://www.treasurydirect.gov/legal-information/terms/).
 
 The demonstration statement and its accompanying records are fictional. Interactive Brokers, IBKR and TreasuryDirect are used to identify their respective products or information sources.

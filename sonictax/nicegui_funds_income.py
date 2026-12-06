@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Investor-facing Investments & Funds and Income pages."""
 import asyncio
 import json

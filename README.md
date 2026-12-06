@@ -2,7 +2,7 @@
 
 [![Website](https://img.shields.io/badge/Website-SonicTax-orange)](https://sonictax.bluesonichd.co.uk)
 
-**v0.1.1** · [Release notes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
+**v0.1.2** · [Release notes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
 SonicTax is a local UK investment tax calculator for individual investors using Interactive Brokers (IBKR). Import Activity Flex XML, review any missing or ambiguous evidence, and prepare investment income and capital gains workings for Self Assessment.
 
@@ -11,11 +11,11 @@ SonicTax is a local UK investment tax calculator for individual investors using 
 I quickly discovered my investment and trading history was complicated and unable to find other CGT calculators that covered all my situations.
 Moving from  Google Sheet with complex JavaScript's to developing a full Python and SQLite then finally adding a front end GUI we are now here.
 
-Contributors are welcome! if you find a bug, have features / ideas, please open an **issue** or **pull request** 
+Contributors are welcome! if you find a bug, have features / ideas, please open an [issue](https://github.com/TheBlueSonic-Coder/SonicTax/issues) or **pull request**
 
 ## Quick Start — Windows
 
-1. [**Download SonicTax v0.1.1 (ZIP)**](https://github.com/TheBlueSonic-Coder/SonicTax/archive/refs/tags/v0.1.1.zip) and select **Extract All**.
+1. [**Download SonicTax v0.1.2 (ZIP)**](https://github.com/TheBlueSonic-Coder/SonicTax/releases/download/v0.1.2/SonicTax-v0.1.2.zip) and select **Extract All**.
 2. Install [Python 3.14 (64-bit)](https://www.python.org/downloads/windows/) if needed.
 3. Double-click **Install SonicTax.cmd**.
 4. Double-click **Start Demo.cmd** to explore SonicTax with fictional data, or **Start SonicTax.cmd** to use your own investor store.
@@ -45,11 +45,11 @@ Follow the [fictional transfer walkthrough](sonictax/sonictax_static/demo/transf
 
 Read [data storage and privacy](docs/PRIVACY.md) before sharing any output. See [running the regression tests](docs/TESTING.md) and [third-party notices](THIRD-PARTY-NOTICES.md) for technical details.
 
-See [contribution guidance](CONTRIBUTING.md) for public reports and [security reporting](SECURITY.md) for vulnerabilities. Use fictional data in reports and contributions.
+Report bugs and ask project questions in [GitHub Issues](https://github.com/TheBlueSonic-Coder/SonicTax/issues). See the [contribution guidance](CONTRIBUTING.md) and use fictional data in public reports. Follow the [security reporting policy](SECURITY.md) for vulnerabilities.
 
 ## Licence
 
-Copyright © 2026 the SonicTax contributors. SonicTax-owned source code, original artwork and documentation are available under the [GNU General Public License, version 3 only](LICENSE). The bundled fonts and government source information retain the separate terms described in the [third-party notices](THIRD-PARTY-NOTICES.md).
+Copyright © 2026 the SonicTax contributors. Original SonicTax source includes Copyright (C) 2026 TheBlueSonic-Coder. SonicTax-owned source code, original artwork and documentation are available under the GNU General Public License version 3 only (GPL-3.0-only). See the full [licence](LICENSE), the [copyright notice](COPYRIGHT.md) and the [GNU licence page](https://www.gnu.org/licenses/gpl-3.0.html). The bundled fonts and government source information retain the separate terms described in the [third-party notices](THIRD-PARTY-NOTICES.md).
 
 ## Using the figures
 

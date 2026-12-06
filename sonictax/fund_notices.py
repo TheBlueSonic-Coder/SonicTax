@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Investor-facing wording for fund settings and review notices."""
 from application_review import issue_family
 

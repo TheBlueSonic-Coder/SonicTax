@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """SA106 filing figures and their supporting schedules for both Export views."""
 from decimal import Context, Decimal, localcontext
 

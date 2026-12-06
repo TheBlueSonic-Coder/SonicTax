@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Pin independently available annual components for an application operation."""
 from dataclasses import dataclass
 

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """The existing investor facts and IBKR evidence used by setup forms."""
 from contextlib import nullcontext
 from dataclasses import dataclass, replace

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Offline guidance on using SonicTax and what it covers."""
 from functools import partial
 
@@ -108,6 +111,13 @@ def about_sonictax():
             with ui.column().classes('pilot-full').style('gap: 2px'):
                 ui.label(title).classes('pilot-strong').props('role=heading aria-level=3')
                 ui.label(description).classes('pilot-caption')
+        with ui.column().classes('pilot-full').style('gap: 2px').mark('sonictax-licence'):
+            ui.label('Licence').classes('pilot-strong').props('role=heading aria-level=3')
+            ui.label('Copyright (C) 2026 TheBlueSonic-Coder').classes('pilot-caption')
+            ui.label('SonicTax is licensed under GNU GPL version 3 only (GPL-3.0-only). '
+                     'You may redistribute it under that licence. It is provided without warranty.').classes('pilot-caption')
+            ui.link('Read the full licence', 'https://github.com/TheBlueSonic-Coder/SonicTax/blob/main/LICENSE',
+                    new_tab=True).mark('sonictax-licence-text')
 
 
 def help_view(navigate):

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Link existing disposal amounts to their recorded matching and cost evidence."""
 from collections import defaultdict
 from datetime import date, datetime

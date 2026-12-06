@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Classify the reporting dependencies of source-bound investment exclusions."""
 import json
 from dataclasses import replace

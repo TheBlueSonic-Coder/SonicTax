@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Annual reporting actions over current results and existing report generators."""
 from contextlib import contextmanager
 from dataclasses import dataclass, replace

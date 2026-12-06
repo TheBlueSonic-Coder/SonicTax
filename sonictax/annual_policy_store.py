@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Validate, apply and restore local annual policies."""
 
 from contextlib import contextmanager

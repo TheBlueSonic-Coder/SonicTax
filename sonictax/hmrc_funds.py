@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Refresh the official list on import; only public GOV.UK URLs leave the device."""
 import hashlib
 import io

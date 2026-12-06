@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Interest views and revision-bound commands over existing investor inputs."""
 from collections import defaultdict
 from dataclasses import dataclass, replace

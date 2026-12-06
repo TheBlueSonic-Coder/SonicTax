@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Review-by-exception presentation and existing decision API adapters.
 
 No matching, FX arithmetic, tax routing or new decision storage lives here.

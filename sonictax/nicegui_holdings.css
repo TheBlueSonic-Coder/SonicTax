@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 TheBlueSonic-Coder
+ * SPDX-License-Identifier: GPL-3.0-only */
 .nicegui-content { padding: 0; display: block; }
 .pilot-sidebar { position: fixed; inset: 0 auto 0 0; width: 320px; background: var(--sonic-surface); padding: 24px 20px; display: flex; flex-direction: column; gap: 16px; border-right: 1px solid var(--sonic-border); overflow-y: auto; }
 .pilot-main { margin-left: 320px; padding: 24px 32px 48px; max-width: 1250px; gap: 14px; }

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Local annual tax reporting and investment downloads."""
 import json
 from datetime import date, timedelta

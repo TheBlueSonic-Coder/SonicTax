@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Framework-independent access to an existing current investor store."""
 import hashlib
 from contextlib import contextmanager

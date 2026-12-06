@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Presentation and UI actions only; calculations and decisions use existing APIs."""
 import json
 import re

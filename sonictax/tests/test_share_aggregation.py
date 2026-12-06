@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Focused synthetic tests for exact SA108 listed-share aggregation."""
 import unittest
 from dataclasses import replace

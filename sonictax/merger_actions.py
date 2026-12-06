@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Read and submit a merger decision through the existing share-review APIs."""
 from dataclasses import dataclass, replace
 from datetime import date

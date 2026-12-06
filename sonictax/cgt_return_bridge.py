@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Cross-check supporting schedule totals against existing return entries."""
 from decimal import Context, Decimal, localcontext
 

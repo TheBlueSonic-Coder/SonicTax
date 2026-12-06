@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Reconcile dated ordinary gains and compare the 2024/25 CGT rate calculations."""
 from datetime import date
 from decimal import Context, Decimal, localcontext

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """A4 investor summary of the already-built UI-4E report; no tax computation."""
 from datetime import date
 from decimal import Context, Decimal, localcontext

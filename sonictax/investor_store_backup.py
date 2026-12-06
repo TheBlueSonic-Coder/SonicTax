@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Verified local copies of an investor store, shared with development refresh."""
 from contextlib import closing
 from hashlib import file_digest

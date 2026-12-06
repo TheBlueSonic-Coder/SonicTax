@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Annual return presentation over existing exact calculation facts."""
 from decimal import Context, Decimal, ROUND_DOWN, ROUND_UP, localcontext
 from dataclasses import asdict, replace

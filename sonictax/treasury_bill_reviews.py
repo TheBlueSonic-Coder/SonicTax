@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Revision-checked Treasury bill review commands for the investor interface."""
 from dataclasses import dataclass, replace
 from datetime import date

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Reset the selected investor store while its application is exclusively paused."""
 from contextlib import closing
 from datetime import datetime, timezone

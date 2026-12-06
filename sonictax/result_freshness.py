@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Evidence for carrying a closed calculation across a verified store change."""
 from dataclasses import dataclass, fields
 from datetime import date, timedelta

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Share-class reporting periods in Investments & Funds."""
 from decimal import Context, localcontext
 from functools import partial

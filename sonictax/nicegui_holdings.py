@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Guarded local SonicTax application shell."""
 import asyncio
 from dataclasses import replace
@@ -36,7 +39,7 @@ from merger_actions import NO_CASH, CASH, UNSURE, QUALIFYING, OTHER_TREATMENT, F
 from removal_review import DISSOLUTION, DISSOLUTION_CONFIRMATION, RIGHTS, RIGHTS_CONFIRMATION, RemovalDecision
 from fund_notices import corporate_review_explanation
 from application_presenter import (
-    CATEGORIES, has_futures_activity, imported_tax_years, money, plain, result_totals, tax_year_label,
+    CATEGORIES, has_futures_activity, money, plain, result_totals, tax_year_label,
 )
 from sonictax_components import (install_theme, sidebar_button, button,
     theme_mode, theme_controls, brand, select_navigation)
@@ -865,7 +868,7 @@ def make_page(service, *, guarded_preview=False):
         install_theme()
         ui.add_css(Path(__file__).with_name('nicegui_holdings.css').read_text(encoding='utf-8'))
         client = ui.context.client
-        placeholder = ui.label('Loading Holdings & Transfers…').classes('pilot-startup')
+        placeholder = ui.label('Loading SonicTax…').classes('pilot-startup')
         await client.connected()
         dark = theme_mode()
         tab = app.storage.tab
@@ -883,9 +886,9 @@ def make_page(service, *, guarded_preview=False):
                 return
             if state.corporate_review_context and state.corporate_review_bill and view in ('corporate', 'results'):
                 tax_year = state.corporate_review_context[0]
-            if tax_year is not None and tax_year != state.year:
+            if tax_year is not None:
+                state.targeted_year = tax_year
                 state.year = tax_year
-                year.set_options(year.options | {tax_year: tax_year_label(tax_year)}, value=tax_year)
             if view != 'source_answer':
                 state.review_from_import = False
                 state.version_review_evidence = None
@@ -917,9 +920,11 @@ def make_page(service, *, guarded_preview=False):
                 state.loading = False
                 render()
                 return
+            refresh_setup = (state.import_reload or state.setup is None) and view not in ('import', 'investor', 'opening')
             state.import_reload = False
             render()
-            await state.load(generation, retry=retry, refresh_results=refresh_results)
+            await state.load(generation, retry=retry, refresh_results=refresh_results,
+                             refresh_setup=refresh_setup)
             if not client.is_deleted:
                 render()
             if state.view == 'results' and state.review_expanded and generation == state.generation:
@@ -971,7 +976,7 @@ def make_page(service, *, guarded_preview=False):
             conflict = next(item for item in evidence.conflicts if item.target == target)
             if state.review_from_import and conflict.tax_year is not None:
                 state.year = conflict.tax_year
-                year.set_options(year.options | {state.year: tax_year_label(state.year)}, value=state.year)
+                state.targeted_year = state.year
 
         async def open_import_conflict(target):
             state.review_from_import = True
@@ -1050,23 +1055,28 @@ def make_page(service, *, guarded_preview=False):
             else:
                 await navigate(view, token)
 
-        async def change_context():
-            if year.value == state.year and method.value == state.method:
+        def change_context():
+            selected_year = year.value if year.value is not None else state.year
+            if selected_year == state.year and method.value == state.method:
                 return
-            state.year, state.method = year.value, method.value
+            state.year, state.method = selected_year, method.value
             state.result_is_current = False
             if state.view in ('results', 'investor', 'export', 'settings') or state.in_funds_pages or state.in_corporate:
-                await navigate(state.view, state.token, refresh_results=state.view == 'results')
+                view, token, generation = state.view, state.token, state.generation
+
+                async def refresh_context():
+                    if generation == state.generation:
+                        await navigate(view, token, refresh_results=view == 'results')
+
+                return refresh_context()
 
         async def view_retained_holdings():
             state.corporate_filter = 'Retained holdings'
             await navigate('corporate')
 
         async def use_policy_year(selected_year):
-            state.year = selected_year
             state.result_is_current = False
-            year.set_options(year.options | {selected_year: tax_year_label(selected_year)}, value=selected_year)
-            await navigate('results', refresh_results=True)
+            await navigate('results', refresh_results=True, tax_year=selected_year)
 
         async def reset_current_store(revision, mode):
             if service.resetting or service.reset_blocked or service.import_active or state.store_epoch != service.store_epoch:
@@ -1227,10 +1237,10 @@ def make_page(service, *, guarded_preview=False):
                 export_nav = button('Export', partial(navigate, 'export')).mark('export-nav')
             with ui.row().classes('pilot-header pilot-panel'):
                 with ui.column().classes('pilot-header-title'):
-                    title = heading('Holdings & Transfers')
+                    title = heading('')
                     subtitle = caption('Saved facts for your investor history.')
-                year = ui.select({y: tax_year_label(y) for y in range(2023, 2027)},
-                    value=state.year, label='UK tax year', on_change=change_context).props('outlined dense').classes('pilot-year').mark('tax-year')
+                year = ui.select({}, label='UK tax year', on_change=change_context).props(
+                    'outlined dense').classes('pilot-year').mark('tax-year')
                 method = ui.select({'ibkr_trade_date': 'IBKR daily rates', 'hmrc_monthly': 'HMRC monthly rates'},
                     value=state.method, label='Exchange-rate method', on_change=change_context).props(
                         'outlined dense').classes('pilot-fx').mark('fx-method')
@@ -1263,7 +1273,6 @@ def make_page(service, *, guarded_preview=False):
             in_holdings = state.view in ('holdings', 'editor', 'opening', 'transfer_setup')
             in_guidance = state.view in ('about', 'help')
             subtitle.set_visibility(in_holdings or state.view == 'results')
-            year.set_enabled(not state.review_return and not service.import_active)
             method.set_enabled(not state.review_return and not service.import_active)
             for nav, active in ((import_nav, state.view == 'import'), (export_nav, state.view == 'export'),
                                 (results_nav, not in_guidance and state.view not in ('import', 'export'))):
@@ -1278,14 +1287,13 @@ def make_page(service, *, guarded_preview=False):
             select_navigation(settings_nav, state.view == 'settings')
             select_navigation(about_nav, state.view == 'about')
             select_navigation(help_nav, state.view == 'help')
-            years = {2023, 2024, 2025, 2026, state.year}
-            if state.setup:
-                years.update(y for y in imported_tax_years(state.setup.data) if 2008 <= y <= date.today().year)
-            if state.inventory and state.inventory.profile:
-                start = state.inventory.profile.history_start
-                first = start.year - (start < date(start.year, 4, 6))
-                years.update(range(max(2008, first), min(max(years), date.today().year) + 1))
-            year.set_options({y: tax_year_label(y) for y in sorted(years)})
+            years = set(state.statement_years)
+            if state.year == state.targeted_year and (years or state.view != 'import'):
+                years.add(state.year)
+            year.set_options({y: tax_year_label(y) for y in sorted(years)},
+                             value=state.year if state.year in years else None)
+            year.set_enabled(bool(years) and not state.review_return and not service.import_active)
+            year.props['hint'] = 'Import statements to choose a year.' if not years and not state.loading else ''
             content.clear()
             with content:
                 if service.reset_notice and state.view in ('import', 'settings'):

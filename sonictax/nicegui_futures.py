@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Read and review the current source-linked futures calculation in NiceGUI."""
 from datetime import date
 import json

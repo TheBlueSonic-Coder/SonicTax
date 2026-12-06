@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Keep optional investor notes separate from required decision references."""
 
 NO_SUPPORTING_NOTE = 'Investor decision recorded without a supporting note.'

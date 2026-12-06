@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """One read-only CSV adapter over the current application share result."""
 from dataclasses import asdict
 from decimal import Context, Decimal, localcontext

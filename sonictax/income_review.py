@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Existing reporting questions, scoped to investment review or Export FTCR."""
 from collections import OrderedDict
 from dataclasses import replace

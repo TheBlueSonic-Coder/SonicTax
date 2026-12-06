@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Present year-end shares and purchased options from the current calculation."""
 import re
 from collections import defaultdict

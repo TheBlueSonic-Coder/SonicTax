@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Revision-bound result evidence and links to existing review actions."""
 from contextlib import contextmanager
 from dataclasses import dataclass, replace

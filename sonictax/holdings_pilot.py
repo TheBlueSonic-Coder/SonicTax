@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Ephemeral pilot navigation/drafts and orchestration over existing actions."""
 import asyncio
 import hashlib
@@ -25,7 +28,7 @@ from cgt_matching.annual_runner import _code_hashes, _code_paths
 from calculation_jobs import CalculationInputs, CalculationJobs
 from cgt_matching.application_confirmations import load_share_confirmations
 from corporate_action_history import action_history, calculation_status
-from application_presenter import import_files, source_records
+from application_presenter import import_files, imported_tax_years, source_records
 from merger_actions import load_merger_decision, submit_merger_decision, STALE
 from distribution_review import load_distribution_decision, preview_distribution, submit_distribution_decision
 from removal_review import RIGHTS, DISSOLUTION, load_removal_decision, submit_removal_decision
@@ -482,8 +485,9 @@ class PilotState:
         self.worker = partial(worker, service.run_operation, self.store_epoch)
         self._worker = worker
         self.import_reload = service.import_active
-        self.view, self.token = ('import' if service.reset_notice else 'holdings'), None
+        self.view, self.token = 'import', None
         self.year, self.method = 2025, 'ibkr_trade_date'
+        self.targeted_year = None
         self.inventory = None
         self.setup = None
         self.app_settings = None
@@ -568,6 +572,19 @@ class PilotState:
     def import_reports(self):
         job = self.service.statement_import
         return job.reports if job else ()
+
+    @property
+    def statement_years(self):
+        if self.setup is None:
+            return ()
+        return tuple(year for year in imported_tax_years(self.setup.data) if 2008 <= year <= date.today().year)
+
+    def accept_setup(self, model, *, choose_year):
+        self.setup = model
+        if choose_year and self.year != self.targeted_year:
+            years = self.statement_years
+            if years and self.year not in years:
+                self.year = years[-1]
 
     async def import_statements(self, read_uploads):
         if self.saving or self.loading:
@@ -685,8 +702,13 @@ class PilotState:
             raise StaleRevision('Saved inputs changed while preparing transaction evidence.')
         return rows
 
-    async def load(self, generation, retry=False, *, refresh_results=False):
+    async def load(self, generation, retry=False, *, refresh_results=False, refresh_setup=False):
         try:
+            if refresh_setup:
+                model = await self.worker(load_setup, self.service.directory)
+                if generation != self.generation:
+                    return
+                self.accept_setup(model, choose_year=True)
             if self.view == 'results':
                 view = await self.worker(self.service.request_results, self.year, self.method, retry) if (
                     (refresh_results or retry) and not self.investor_setup_required
@@ -717,7 +739,8 @@ class PilotState:
                     if inventory.revision != model.revision:
                         raise StaleRevision('Saved records changed. Reload the investor information.')
                 if generation == self.generation:
-                    self.setup, self.setup_gaps = model, gaps
+                    self.accept_setup(model, choose_year=self.view == 'import')
+                    self.setup_gaps = gaps
                     if self.view in ('investor', 'opening'):
                         self.inventory = inventory
                     self.error = ''

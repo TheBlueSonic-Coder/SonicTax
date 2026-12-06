@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Independent synthetic examples; no private broker or workbook figures."""
 import unittest
 import random

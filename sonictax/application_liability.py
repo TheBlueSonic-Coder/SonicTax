@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Adapt checked application facts to existing liability helpers; no matching."""
 from dataclasses import replace
 from decimal import Context, Decimal, localcontext

@@ -1,4 +1,6 @@
 @echo off
+rem Copyright (C) 2026 TheBlueSonic-Coder
+rem SPDX-License-Identifier: GPL-3.0-only
 setlocal EnableExtensions DisableDelayedExpansion
 if not exist "%~dp0.venv\Scripts\python.exe" (
     echo Run Install SonicTax.cmd in this folder before starting the demo.

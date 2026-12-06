@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Keep synthetic statement imports independent of the live HMRC publication."""
 from functools import partial
 

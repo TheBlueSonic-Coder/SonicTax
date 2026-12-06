@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Read and submit exceptional capital-event decisions through the existing APIs."""
 from dataclasses import dataclass
 from datetime import date

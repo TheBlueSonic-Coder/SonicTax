@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """CSV evidence for the available futures result, without recalculation."""
 import csv
 from io import StringIO

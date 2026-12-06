@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Process-lifetime lock shared by the local SonicTax launchers."""
 from contextlib import contextmanager
 import os

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Export-only FTCR choice using the existing claim record and local JSON pattern."""
 import hashlib
 import json

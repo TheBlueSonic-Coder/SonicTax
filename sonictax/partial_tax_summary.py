@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Local acknowledgements and PDF rendering for a published partial calculation."""
 from dataclasses import asdict
 from datetime import date

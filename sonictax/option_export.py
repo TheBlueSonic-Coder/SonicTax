@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Read-only option CSV presentation over existing snapshot facts and schedules."""
 from dataclasses import asdict, replace
 from decimal import Context, Decimal, localcontext

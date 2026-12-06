@@ -1,4 +1,6 @@
 @echo off
+rem Copyright (C) 2026 TheBlueSonic-Coder
+rem SPDX-License-Identifier: GPL-3.0-only
 setlocal EnableExtensions DisableDelayedExpansion
 pushd "%~dp0" || goto folder_error
 set "PYTHON_MANAGER_AUTOMATIC_INSTALL=false"

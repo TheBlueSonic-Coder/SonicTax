@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Holdings queries and single-transfer actions, independent of UI frameworks.
 
 No navigation, widget state, calculations or refresh callbacks live here.

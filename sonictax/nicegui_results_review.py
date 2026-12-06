@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Category requirements, source evidence and reviewed inputs in NiceGUI."""
 import json
 from datetime import date

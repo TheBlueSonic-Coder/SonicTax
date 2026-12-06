@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Read projections and revision-bound commands for cash distributions and PIL."""
 from collections import defaultdict
 from dataclasses import dataclass

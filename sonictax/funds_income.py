@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Funds & Income inventory, classification commands and result projections."""
 from collections import defaultdict
 from dataclasses import dataclass, field

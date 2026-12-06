@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.2
+
+- SonicTax opens on Import IBKR statements.
+- The UK tax year picker starts empty in a new investor store and lists years present in imported statement dates, including partial years.
+- Added GPL-3.0-only copyright notices, licence information in the app and the full published licence in the source ZIP.
+
 ## v0.1.1
 
 - Added double-click installation and startup on Windows 11 x64 with CPython 3.14.

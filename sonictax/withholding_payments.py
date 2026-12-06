@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Withholding projections and revision-checked commands for existing reviews."""
 from collections import defaultdict
 from dataclasses import dataclass, replace

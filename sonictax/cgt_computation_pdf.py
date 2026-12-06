@@ -1,3 +1,6 @@
+# Copyright (C) 2026 TheBlueSonic-Coder
+# SPDX-License-Identifier: GPL-3.0-only
+
 """Supporting CGT presentation only: existing snapshot -> CSV facts -> PDF."""
 import csv
 import io
