@@ -1,0 +1,126 @@
+"""Bundled form mappings for the existing Self Assessment reporting model."""
+
+from dataclasses import dataclass, field
+import re
+from types import MappingProxyType
+from typing import Mapping
+
+from .annual_policy_data import (PolicyIdentity, bundled_document, bundled_years, definition_parts, load_bundled_policies,
+                                 require_fields, string_list, verify_bundled_resource)
+from .sa108_reporting import Sa108TaxYearPolicy, sa108_from_definition
+
+
+_REQUIRED_ENTRIES = (
+    'uk_interest', 'uk_dividends', 'pid', 'pid_tax', 'foreign_dividends', 'actual_foreign_tax',
+    'treaty_tax', 'group_treaty_tax', 'foreign_savings', 'ftcr', 'confirmed_ftcr', 'overseas_savings_total',
+    'offshore_income_gain',
+)
+CAPITAL_FIELDS = ('disposal_count', 'gross_proceeds_gbp', 'allowable_costs_gbp',
+                  'gross_gains_gbp', 'gross_losses_gbp')
+
+
+@dataclass(frozen=True)
+class ReturnPolicy:
+    identity: PolicyIdentity
+    references: tuple[str, ...] = field(compare=False)
+    entries: Mapping[str, tuple[str, str, str]]
+    country_codes: Mapping[str, str]
+    pid_includes_reviewed_lending: bool
+    pid_description: str
+    dds_overseas_savings: bool
+    capital_page: str
+    capital_fields: Mapping[str, tuple[str, str]]
+    capital_loss_rows: tuple[tuple[str, str], ...]
+    capital_adjustment: tuple[str, str, str] | None
+    capital: Sa108TaxYearPolicy
+
+
+def _row(values, count):
+    row = string_list(values, 'reporting row', count=count)
+    if row[-1] not in ('down', 'up') or (count == 3 and not (
+            row[0] == 'Online foreign tax' or re.fullmatch(r'(?:TR|CG|F)[0-9]+(?: [0-9A-Z]+)?', row[0]))):
+        raise ValueError('Unsupported box or rounding mode')
+    return row
+
+
+def _load_return_policy(year):
+    document = bundled_document('reporting', year)
+    return return_from_definition(*definition_parts(document), references=document.get('references', ()))
+
+
+def return_from_definition(identity, values, *, references=()):
+    require_fields(values, ('entries', 'country_codes', 'pid_includes_reviewed_lending',
+                             'dds_overseas_savings', 'pid_description', 'sa108', 'capital_page',
+                             'capital_fields', 'capital_loss_rows', 'capital_adjustment'), 'Return policy')
+    capital = sa108_from_definition(identity, values)
+    legacy_lending = values['pid_includes_reviewed_lending']
+    dds = values['dds_overseas_savings']
+    if type(legacy_lending) is not bool or type(dds) is not bool:
+        raise ValueError('Unsupported return routing')
+    required_entries = _REQUIRED_ENTRIES if legacy_lending else (*_REQUIRED_ENTRIES, 'foreign_lending')
+    require_fields(values['entries'], required_entries, 'Return entries')
+    # A null lending destination keeps source amounts visible outside the paper boxes.
+    entries = {key: _row(value, 3) for key, value in values['entries'].items()
+               if key != 'foreign_lending' or value is not None}
+    # Repeated boxes represent claim states, grouping views or distinct SA106 tables.
+    independent_boxes = [row[0] for key, row in entries.items()
+                         if key not in ('confirmed_ftcr', 'foreign_savings', 'group_treaty_tax')]
+    if (len(independent_boxes) != len(set(independent_boxes))
+            or entries['confirmed_ftcr'][0] != entries['ftcr'][0]
+            or entries['group_treaty_tax'][0] != entries['treaty_tax'][0]
+            or entries['foreign_savings'][0] != entries['foreign_dividends'][0]):
+        raise ValueError('Conflicting return entry boxes')
+    if entries['confirmed_ftcr'][2] != 'down':
+        raise ValueError('A paper FTCR claim must not round above the confirmed amount')
+    countries = values['country_codes']
+    if (not isinstance(countries, dict) or not countries or any(
+            not re.fullmatch(r'[A-Z]{2}', key) or not isinstance(value, str)
+            or not re.fullmatch(r'[A-Z]{3}', value) for key, value in countries.items())
+            or len(countries) != len(set(countries.values()))):
+        raise ValueError('Invalid reporting country codes')
+    description = values['pid_description']
+    page = values['capital_page']
+    if not isinstance(description, str) or not description.strip() or (
+            not isinstance(page, str) or not re.fullmatch(r'CG[0-9]+', page)):
+        raise ValueError('Invalid return descriptions or capital page')
+    require_fields(values['capital_fields'], CAPITAL_FIELDS, 'Capital fields')
+    capital_fields = {key: _row(value, 2) for key, value in values['capital_fields'].items()}
+    if capital_fields['disposal_count'][1] != 'down':
+        raise ValueError('Invalid rounding mode for the disposal count')
+    raw_losses = values['capital_loss_rows']
+    if not isinstance(raw_losses, list) or len(raw_losses) != len(capital.brought_forward_loss_boxes):
+        raise ValueError('Capital loss rows disagree with form boxes')
+    losses = tuple(_row(value, 2) for value in raw_losses)
+    raw_adjustment = values['capital_adjustment']
+    if (raw_adjustment is None) != (capital.rate_change_adjustment_box is None):
+        raise ValueError('Capital adjustment disagrees with form boxes')
+    adjustment = _row(raw_adjustment, 3) if raw_adjustment is not None else None
+    return ReturnPolicy(identity, tuple(references), MappingProxyType(entries), MappingProxyType(countries),
+                        legacy_lending, description, dds, page, MappingProxyType(capital_fields),
+                        losses, adjustment, capital)
+
+
+RETURN_POLICIES = MappingProxyType(load_bundled_policies('reporting', _load_return_policy))
+
+
+def resolve_return_policy(year):
+    if type(year) is not int or year not in RETURN_POLICIES:
+        if type(year) is int and year in bundled_years('reporting'):
+            raise ValueError('The bundled Self Assessment reporting policy is incompatible for this tax year.')
+        raise ValueError('Self Assessment reporting policy is missing for this tax year.')
+    verify_bundled_resource('reporting', year)
+    return RETURN_POLICIES[year]
+
+
+def validate_sa108_references(policy):
+    """An official SA108 PDF cited for a mapping must cover the selected year."""
+    references = getattr(policy, 'references', ()) or getattr(policy, 'form_urls', ())
+    for reference in references:
+        match = re.fullmatch(r'https://assets\.publishing\.service\.gov\.uk/.*/(sa108[^/?#]*\.pdf)(?:[?#].*)?',
+                             reference, re.IGNORECASE)
+        if match is None:
+            continue
+        edition = re.search(r'(?<!\d)20\d{2}(?!\d)', match[1])
+        if edition is not None and int(edition[0]) != policy.capital.tax_year_start + 1:
+            raise ValueError('The selected reporting policy cites an SA108 form or notes for a different tax year. '
+                             'Annual return figures require the applicable edition.')

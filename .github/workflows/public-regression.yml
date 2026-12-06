@@ -1,0 +1,46 @@
+name: Public regression
+
+'on':
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64 / CPython 3.14
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: sonictax
+    env:
+      PYTEST_DISABLE_PLUGIN_AUTOLOAD: '1'
+      PYTHONNOUSERSITE: '1'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - name: Install hash-locked test dependencies
+        run: |
+          $testEnv = Join-Path $env:RUNNER_TEMP 'sonictax-tests'
+          python -B -m venv $testEnv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $testPython = Join-Path $testEnv 'Scripts/python.exe'
+          & $testPython -B -m pip --isolated install --require-hashes --only-binary=:all: -r requirements-public-tests-win-x64.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $testPython -B -m pip check
+      - name: Run synthetic tests
+        run: |
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          $testPython = Join-Path $env:RUNNER_TEMP 'sonictax-tests/Scripts/python.exe'
+          & $testPython -B -m pytest -p no:cacheprovider --tb=short -q

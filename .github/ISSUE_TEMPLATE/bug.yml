@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a reproducible problem using fictional data only.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Stop before posting
+        **This issue is public. Do not share personal financial data.**
+        Leave out real IBKR statements, account or transaction IDs, databases, tax reports, screenshots of your account, logs with identifying details, and credentials. Reproduce the issue using the fictional demo or newly invented data.
+  - type: input
+    id: environment
+    attributes:
+      label: SonicTax version, operating system and Python version
+      placeholder: v0.1.0, Windows 11 x64, CPython 3.14
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps using fictional data
+      description: Include the selected tax year and FX method if the issue affects results.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed results
+      description: Use invented figures. Link to the relevant public guidance if applicable.
+    validations:
+      required: true
+  - type: checkboxes
+    id: synthetic
+    attributes:
+      label: Privacy check
+      options:
+        - label: I checked every field and attachment for real personal or financial data.
+          required: true

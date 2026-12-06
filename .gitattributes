@@ -1,0 +1,2 @@
+# Keep reviewed release blobs byte-for-byte across checkouts.
+* -text

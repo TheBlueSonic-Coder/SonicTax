@@ -1,0 +1,27 @@
+name: Feature request
+description: Propose a change using a fictional scenario.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## This issue is public
+        **Do not share personal financial data, real Flex files, financial reports, account identifiers or credentials.** Describe the need using invented transactions and amounts.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would this help you do?
+      description: Describe the current behavior and the change you would like.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Fictional example or public reference
+      description: Use invented figures and link to public guidance where relevant.
+  - type: checkboxes
+    id: synthetic
+    attributes:
+      label: Privacy check
+      options:
+        - label: I checked every field and attachment for real personal or financial data.
+          required: true

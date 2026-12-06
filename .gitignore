@@ -1,0 +1,32 @@
+# Local environments and test caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+coverage.xml
+.coverage
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+
+# Broker data, investor stores, reports and backups
+*.sqlite*
+*.db*
+*.xml
+!sonictax/sonictax_static/demo/sonictax-transfer-demo.xml
+*.csv
+*.tsv
+*.xlsx
+*.xlsm
+*.log
+*.zip
+*.bak
+/private/
+/outputs/
+personal-inputs/
+tax-year-policies.json
+SonicTaxDemo/
+SonicTaxInvestor/

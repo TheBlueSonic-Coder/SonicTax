@@ -1,0 +1,16 @@
+name: Request a private security contact
+description: Ask for a private route if GitHub private reporting is unavailable.
+title: Request for a private security contact
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## This request is public
+        **Leave out the vulnerability details and all personal or financial information.** Use the private reporting form described in SECURITY.md when available. Do not post an address, attachment, screenshot, reproduction or credential here.
+  - type: checkboxes
+    id: contact
+    attributes:
+      label: Request a reply
+      options:
+        - label: Please tell me how to contact a maintainer privately about a security issue.
+          required: true

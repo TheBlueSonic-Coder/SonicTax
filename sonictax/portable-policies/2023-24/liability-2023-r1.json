@@ -1,0 +1,55 @@
+{
+  "component": "liability",
+  "tax_year_start": 2023,
+  "model_version": "arising-basis-v1",
+  "values": {
+    "parameters": {
+      "personal_allowance": "12570",
+      "taper_start": "100000",
+      "basic_limit": "37700",
+      "higher_limit": "125140",
+      "starting_savings": "5000",
+      "dividend_allowance": "1000",
+      "savings_allowances": [
+        "1000",
+        "500",
+        "0"
+      ],
+      "income_rates": [
+        "0.20",
+        "0.40",
+        "0.45"
+      ],
+      "dividend_rates": [
+        "0.0875",
+        "0.3375",
+        "0.3935"
+      ],
+      "annual_exemption": "6000",
+      "cgt_change": null,
+      "cgt_before": [
+        "0.10",
+        "0.20"
+      ],
+      "cgt_after": [
+        "0.10",
+        "0.20"
+      ],
+      "gross_up": "1.25",
+      "pension_minimum_earnings_limit": "3600",
+      "pension_standard_annual_limit": "60000"
+    }
+  },
+  "references": [
+    "https://assets.publishing.service.gov.uk/media/667978b77cca63d35059c885/SA110-Notes-2024.pdf",
+    "https://www.gov.uk/government/publications/spring-budget-2024-overview-of-tax-legislation-and-rates-ootlar/annex-a-rates-and-allowances",
+    "https://www.gov.uk/government/publications/rates-and-allowances-income-tax/income-tax-rates-and-allowances-current-and-past",
+    "https://www.gov.uk/guidance/adjusted-net-income",
+    "https://www.gov.uk/government/publications/rates-and-allowances-pension-schemes/pension-schemes-rates",
+    "https://www.gov.uk/donating-to-charity/gift-aid",
+    "https://www.gov.uk/guidance/capital-gains-tax-rates-and-allowances",
+    "https://www.gov.uk/capital-gains-tax/losses",
+    "https://www.gov.uk/government/publications/calculating-foreign-tax-credit-relief-on-income-hs263-self-assessment-helpsheet/relief-for-foreign-tax-paid-2024-hs263"
+  ],
+  "source": "SonicTax"
+}

@@ -1,0 +1,106 @@
+/* --- Kanit --- */
+@font-face {
+    font-family: 'Kanit';
+    src: url('/static/fonts/Kanit-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Kanit';
+    src: url('/static/fonts/Kanit-Medium.ttf') format('truetype');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Kanit';
+    src: url('/static/fonts/Kanit-SemiBold.ttf') format('truetype');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Kanit';
+    src: url('/static/fonts/Kanit-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Kanit';
+    src: url('/static/fonts/Kanit-Italic.ttf') format('truetype');
+    font-weight: 400;
+    font-style: italic;
+    font-display: swap;
+}
+
+/* --- Exo 2 --- */
+@font-face {
+    font-family: 'Exo 2';
+    src: url('/static/fonts/Exo2-Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Exo 2';
+    src: url('/static/fonts/Exo2-Medium.ttf') format('truetype');
+    font-weight: 500;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Exo 2';
+    src: url('/static/fonts/Exo2-SemiBold.ttf') format('truetype');
+    font-weight: 600;
+    font-style: normal;
+    font-display: swap;
+}
+@font-face {
+    font-family: 'Exo 2';
+    src: url('/static/fonts/Exo2-Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* --- Global Typography --- */
+
+body {
+    font-family: 'Kanit', sans-serif !important;
+}
+
+h1, h2, h3, h4, h5, h6,
+.text-h1, .text-h2, .text-h3, .text-h4, .text-h5, .text-h6 {
+    font-family: 'Exo 2', sans-serif !important;
+}
+
+.radiant-orange-btn {
+    font-family: 'Kanit', sans-serif !important;
+    font-weight: 500 !important;
+    font-size: 18px !important;
+    background: radial-gradient(circle at 50% 45%, #b84c14 0%, #8f390b 65%, #592004 100%) !important;
+    border: 2px solid #f28538 !important;
+    border-radius: 25px !important;
+    box-shadow: inset 0 0 10px 2px rgba(45, 12, 0, 0.75),
+                0 0 16px rgba(242, 114, 34, 0.35) !important;
+    color: #ffffff !important;
+    letter-spacing: 0.3px;
+    padding: 10px 26px !important;
+    text-transform: none;
+    transition: all 0.2s ease;
+}
+
+.radiant-orange-btn:hover {
+    background: radial-gradient(circle at 50% 45%, #d45b1c 0%, #a3430e 65%, #6b2705 100%) !important;
+    box-shadow: inset 0 0 8px 1px rgba(45, 12, 0, 0.6),
+                0 0 22px rgba(242, 114, 34, 0.55) !important;
+}
+
+.radiant-orange-btn .q-icon {
+    font-size: 1.5em;
+    margin-right: 10px;
+}
+
+

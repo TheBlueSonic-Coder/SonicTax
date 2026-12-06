@@ -1,0 +1,178 @@
+{
+  "component": "reporting",
+  "tax_year_start": 2023,
+  "model_version": "sa-paper-v1",
+  "values": {
+    "entries": {
+      "uk_interest": [
+        "TR3 2",
+        "Untaxed UK interest",
+        "down"
+      ],
+      "uk_dividends": [
+        "TR3 4",
+        "UK company dividends",
+        "down"
+      ],
+      "pid_tax": [
+        "TR3 19",
+        "Tax deducted from investment income (UK PIDs)",
+        "up"
+      ],
+      "foreign_dividends": [
+        "F2 B",
+        "Gross dividends",
+        "down"
+      ],
+      "actual_foreign_tax": [
+        "Online foreign tax",
+        "Actual withholding",
+        "up"
+      ],
+      "treaty_tax": [
+        "F2 C",
+        "Treaty-limited foreign tax",
+        "up"
+      ],
+      "foreign_savings": [
+        "F2 B",
+        "Foreign savings income",
+        "down"
+      ],
+      "ftcr": [
+        "F1 2",
+        "Foreign Tax Credit Relief claim",
+        "down"
+      ],
+      "confirmed_ftcr": [
+        "F1 2",
+        "Confirmed self-calculated Foreign Tax Credit Relief",
+        "down"
+      ],
+      "overseas_savings_total": [
+        "F3 4",
+        "Interest and other income from overseas savings",
+        "down"
+      ],
+      "offshore_income_gain": [
+        "F6 41",
+        "Offshore income gains (excluded from CGT)",
+        "down"
+      ],
+      "pid": [
+        "TR3 17",
+        "UK property income distributions",
+        "down"
+      ],
+      "group_treaty_tax": [
+        "F2 C",
+        "Treaty-limited withholding",
+        "up"
+      ],
+      "foreign_lending": null
+    },
+    "country_codes": {
+      "AU": "AUS",
+      "GB": "GBR",
+      "US": "USA",
+      "JP": "JPN",
+      "TW": "TWN",
+      "FR": "FRA",
+      "CA": "CAN",
+      "ZA": "ZAF"
+    },
+    "pid_includes_reviewed_lending": false,
+    "dds_overseas_savings": true,
+    "pid_description": "TR3 box 21: UK property income distributions.",
+    "sa108": {
+      "disposal_value_filing_threshold": "50000",
+      "annual_exempt_amount_individual": "6000",
+      "annual_exempt_amount_most_trustees": "3000",
+      "sections": [
+        {
+          "category": "other_property_assets_and_gains",
+          "label": "Other property, assets and gains",
+          "count_box": "14",
+          "proceeds_box": "15",
+          "allowable_costs_box": "16",
+          "gains_box": "17",
+          "losses_box": "19",
+          "fig_claim_box": null
+        },
+        {
+          "category": "listed_shares_and_securities",
+          "label": "Listed shares and securities",
+          "count_box": "23",
+          "proceeds_box": "24",
+          "allowable_costs_box": "25",
+          "gains_box": "26",
+          "losses_box": "27",
+          "fig_claim_box": null
+        },
+        {
+          "category": "unlisted_shares_and_securities",
+          "label": "Unlisted shares and securities",
+          "count_box": "31",
+          "proceeds_box": "32",
+          "allowable_costs_box": "33",
+          "gains_box": "34",
+          "losses_box": "35",
+          "fig_claim_box": null
+        }
+      ],
+      "fig_regime_available": false,
+      "rate_change_review_from": null,
+      "rate_change_adjustment_box": null,
+      "brought_forward_loss_boxes": [
+        "CG3 45",
+        "CG3 47"
+      ]
+    },
+    "capital_page": "CG2",
+    "capital_fields": {
+      "disposal_count": [
+        "Number of disposals",
+        "down"
+      ],
+      "gross_proceeds_gbp": [
+        "Disposal proceeds",
+        "down"
+      ],
+      "allowable_costs_gbp": [
+        "Allowable costs",
+        "up"
+      ],
+      "gross_gains_gbp": [
+        "Gains before losses",
+        "down"
+      ],
+      "gross_losses_gbp": [
+        "Losses in the year",
+        "up"
+      ]
+    },
+    "capital_loss_rows": [
+      [
+        "Brought-forward losses used",
+        "up"
+      ],
+      [
+        "Losses available to carry forward",
+        "up"
+      ]
+    ],
+    "capital_adjustment": null
+  },
+  "references": [
+    "https://assets.publishing.service.gov.uk/media/6613fc8a213873b991031b88/SA100_2024.pdf",
+    "https://assets.publishing.service.gov.uk/media/6613fc00eb8a1b68a805e30f/SA150_Notes_2024.pdf",
+    "https://assets.publishing.service.gov.uk/media/6602c41265ca2fa78e7da897/SA106-2024.pdf",
+    "https://assets.publishing.service.gov.uk/media/6602c49b65ca2f8e6b7da785/SA106_Notes-2024.pdf",
+    "https://assets.publishing.service.gov.uk/media/660bbb40f9ab417b75eea375/sa108_2024.pdf",
+    "https://assets.publishing.service.gov.uk/media/660bbb5e91a3206e4382b06b/SA108_Notes_2024.pdf",
+    "https://www.gov.uk/government/publications/calculating-foreign-tax-credit-relief-on-income-hs263-self-assessment-helpsheet/relief-for-foreign-tax-paid-2024-hs263",
+    "https://www.gov.uk/hmrc-internal-manuals/corporate-finance-manual/cfm74110",
+    "https://www.gov.uk/hmrc-internal-manuals/savings-and-investment-manual/saim3010"
+  ],
+  "source": "SonicTax"
+}

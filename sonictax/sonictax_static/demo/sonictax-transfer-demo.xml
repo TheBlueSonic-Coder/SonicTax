@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FICTIONAL SonicTax example. All names, identifiers and amounts are invented. -->
+<FlexQueryResponse queryName="FICTIONAL SonicTax Demo Orchard transfer" type="AF">
+  <FlexStatements count="1">
+    <FlexStatement accountId="U90000001" fromDate="06-Apr-24" toDate="05-May-25">
+      <AccountInformation accountId="U90000001" name="SonicTax Fictional Demo" currency="GBP" />
+      <Transfers>
+        <Transfer accountId="U90000001" transactionID="DEMO-ARRIVAL-1" type="FOP" direction="IN"
+          account="DEMO-EXTERNAL" date="20-May-24" dateTime="20-May-2412:00:00" quantity="40"
+          levelOfDetail="TRANSFER" assetCategory="STK" subCategory="COMMON" conid="90000001"
+          currency="GBP" isin="GBDEMO000013" symbol="DMOA" description="Demo Orchard plc" transferPrice="0" />
+      </Transfers>
+      <Trades>
+        <Trade accountId="U90000001" transactionID="DEMO-SALE-1" levelOfDetail="EXECUTION"
+          dateTime="12-Nov-2412:00:00" tradeDate="12-Nov-24" buySell="SELL" quantity="-10"
+          tradePrice="18" tradeMoney="-180" proceeds="180" ibCommission="-1" ibCommissionCurrency="GBP"
+          currency="GBP" assetCategory="STK" subCategory="COMMON" conid="90000001"
+          isin="GBDEMO000013" symbol="DMOA" description="Demo Orchard plc"
+          issuerCountryCode="GB" transactionType="ExchTrade" notes="" />
+      </Trades>
+      <CashTransactions>
+        <CashTransaction accountId="U90000001" transactionID="DEMO-DIVIDEND-1" actionID="DEMO-DIV-1"
+          type="Dividends" levelOfDetail="DETAIL" dateTime="16-Oct-2412:00:00" reportDate="16-Oct-24"
+          settleDate="16-Oct-24" amount="10" currency="GBP" assetCategory="STK" subCategory="COMMON"
+          conid="90000001" isin="GBDEMO000013" symbol="DMOA" issuerCountryCode="GB"
+          dividendType="Ordinary Dividend" description="DMOA (GBDEMO000013) CASH DIVIDEND GBP 0.25 PER SHARE (Ordinary Dividend)" />
+      </CashTransactions>
+      <CorporateActions />
+    </FlexStatement>
+  </FlexStatements>
+</FlexQueryResponse>
