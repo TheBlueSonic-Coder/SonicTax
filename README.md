@@ -1,5 +1,7 @@
 # SonicTax
 
+[![Website](https://img.shields.io/badge/Website-SonicTax-blue)](https://sonictax.bluesonichd.co.uk)
+
 **v0.1.1** · [Release notes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
 SonicTax is a local UK investment tax calculator for individual investors using Interactive Brokers (IBKR). Import Activity Flex XML, review any missing or ambiguous evidence, and prepare investment income and capital gains workings for Self Assessment.
