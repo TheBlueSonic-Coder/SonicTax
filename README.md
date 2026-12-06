@@ -22,6 +22,8 @@ Contributors are welcome! if you find a bug, have features / ideas, please open 
 
 See the [full installation guide](docs/INSTALL.md) for further information.
 
+Mac users can try the [macOS command-line setup (untested)](docs/INSTALL.md#macos-command-line-setup-untested).
+
 ## What it covers
 
 - Ordinary share disposals using same-day matching, qualifying acquisitions in the following 30 days and the Section 104 pool.

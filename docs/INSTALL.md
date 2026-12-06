@@ -1,4 +1,6 @@
-# Install and start SonicTax on Windows
+# Install and start SonicTax
+
+## Windows 11 x64
 
 Use Windows 11 x64, standard 64-bit CPython 3.14 and a web browser. macOS, Linux and Windows on Arm are unverified.
 
@@ -33,7 +35,49 @@ For an offline setup, prepare the same locked wheels on a connected Windows x64 
 
 Use `investor` in place of `demo` for your own store. Add `--port 8532` to use another free local port. If you chose a different investor folder in an earlier release, use its full path with `--data-directory 'C:\Path To\Your Investor Store'`. Use this option only for the investor launcher. The demo always uses its dedicated folder.
 
-## Back up and update
+## macOS command-line setup (untested)
+
+> [!NOTE]
+> SonicTax v0.1.1 has been tested on Windows 11 x64. The macOS steps are experimental. The Python dependencies resolve to macOS wheels for both Apple Silicon and Intel, but the application has not been run on a Mac. Start with the fictional demo.
+
+1. Install standard [Python 3.14 for macOS](https://www.python.org/downloads/macos/). Choose the macOS installer for a **3.14** release. If Terminal cannot find `python3.14` after installation, close and reopen Terminal.
+2. Download the [v0.1.1 source ZIP](https://github.com/TheBlueSonic-Coder/SonicTax/archive/refs/tags/v0.1.1.zip) and extract it. In Terminal, run the commands below. Adjust the `cd` path if you extracted it somewhere other than Downloads.
+
+```bash
+cd "$HOME/Downloads/SonicTax-0.1.1"
+python3.14 --version
+python3.14 -m venv .venv
+./.venv/bin/python -m pip install --only-binary=:all: 'nicegui==4.0.0' 'reportlab==4.4.9'
+./.venv/bin/python -m pip check
+```
+
+This uses the NiceGUI and ReportLab versions from v0.1.1 and lets pip choose the matching macOS dependencies. The Windows dependency lock is specific to Windows x64.
+
+### Try the fictional demo
+
+From the extracted program folder in Terminal, run this once to create a fresh demo store.
+
+```bash
+./.venv/bin/python -B ./sonictax/run_sonictax.py \
+  --data-directory "$HOME/Library/Application Support/SonicTaxDemo" \
+  --port 8530 --initialize
+```
+
+Once SonicTax starts, open [the demo in your browser](http://127.0.0.1:8530/). In **Import**, download the sample statement and follow the [fictional transfer walkthrough](../sonictax/sonictax_static/demo/transfer-demo-walkthrough.md). Keep Terminal open while using the app. Press **Control+C** in Terminal to stop it. On later launches, omit `--initialize` to reopen the same demo store.
+
+### Use your own investor store
+
+When you are ready to use your own statements, run this command once to create a separate investor store.
+
+```bash
+./.venv/bin/python -B ./sonictax/run_sonictax.py \
+  --data-directory "$HOME/Library/Application Support/SonicTax" \
+  --port 8531 --initialize
+```
+
+Open [your investor store in the browser](http://127.0.0.1:8531/). On later launches, omit `--initialize`. Reopening the same store preserves the broker statements already imported. Before using a newer release with an existing store, stop SonicTax and make a verified backup of the entire store folder.
+
+## Back up and update on Windows
 
 1. Stop SonicTax and copy the entire investor folder to a separate local backup location. Keep the previous program folder so you can return to it if needed.
 2. Extract the new release into a separate program folder and run **Install SonicTax.cmd** there. Installation touches the program's Python environment only.
