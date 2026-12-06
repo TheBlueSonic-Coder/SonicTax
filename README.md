@@ -4,6 +4,15 @@
 
 SonicTax is a local UK investment tax calculator for individual investors using Interactive Brokers (IBKR). Import Activity Flex XML, review any missing or ambiguous evidence, and prepare investment income and capital gains workings for Self Assessment.
 
+## Quick Start — Windows
+
+1. [**Download SonicTax v0.1.1 (ZIP)**](https://github.com/TheBlueSonic-Coder/SonicTax/archive/refs/tags/v0.1.1.zip) and select **Extract All**.
+2. Install [Python 3.14 (64-bit)](https://www.python.org/downloads/windows/) if needed.
+3. Double-click **Install SonicTax.cmd**.
+4. Double-click **Start Demo.cmd** to explore SonicTax with fictional data, or **Start SonicTax.cmd** to use your own investor store.
+
+See the [full installation guide](docs/INSTALL.md) for further information.
+
 ## What it covers
 
 - Ordinary share disposals using same-day matching, qualifying acquisitions in the following 30 days and the Section 104 pool.
@@ -15,16 +24,13 @@ SonicTax is a local UK investment tax calculator for individual investors using 
 
 The app displays provisional or unavailable figures where coverage, classification, treatment or reporting information is unresolved. See [calculation scope and limitations](docs/CALCULATIONS.md) before using figures for a return.
 
-## Install and try it
+## Installation and updates
 
 Tested on Windows 11 x64 with standard 64-bit CPython 3.14. macOS, Linux and Windows on Arm are unverified.
 
-1. Download the source ZIP and extract the whole folder. Install 64-bit Python 3.14 if needed.
-2. Double-click **Install SonicTax.cmd**. It creates the local Python environment and installs the locked dependencies.
-3. Double-click **Start Demo.cmd** to open a separate fictional demo store in your browser. Follow the [fictional transfer walkthrough](sonictax/sonictax_static/demo/transfer-demo-walkthrough.md).
-4. Double-click **Start SonicTax.cmd** to use your investor store. Follow the [IBKR Activity Flex Query guide](docs/IBKR-FLEX.md) to import your statements.
+**Already using SonicTax?** Install the new release in a separate program folder, then reopen the same investor store. SonicTax reuses the broker statements you already imported, along with your saved reviews and settings. You can continue without reimporting those statements.
 
-The [installation guide](docs/INSTALL.md) covers Python setup, manual commands, troubleshooting and updates.
+Follow the [fictional transfer walkthrough](sonictax/sonictax_static/demo/transfer-demo-walkthrough.md) to try the demo, or see the [IBKR Activity Flex Query guide](docs/IBKR-FLEX.md) for importing new statements.
 
 Read [data storage and privacy](docs/PRIVACY.md) before sharing any output. See [running the regression tests](docs/TESTING.md) and [third-party notices](THIRD-PARTY-NOTICES.md) for technical details.
 
