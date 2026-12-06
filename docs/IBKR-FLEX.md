@@ -1,4 +1,7 @@
 # Prepare an IBKR Activity Flex statement for SonicTax
+[SonicTax Flex Query Setup - link external](https://sonictax.bluesonichd.co.uk/flex.html)
+
+# *The base currency of you IBKR account must be in GBP*
 
 Create an **Activity Flex Query** in Interactive Brokers Client Portal, download it as **XML**, then import the original file into SonicTax. Use a saved query to export each account and date range you need.
 
@@ -6,39 +9,43 @@ Create an **Activity Flex Query** in Interactive Brokers Client Portal, download
 
 In IBKR Client Portal, open **Performance & Reports → Flex Queries**. The menu path may also appear as **Reporting → Flex Queries**. Under **Activity Flex Query**, select **+** and give it a name such as **SonicTax**. Leave symbol filters empty to include all activity for the accounts and dates you select. [IBKR Client Portal setup instructions](https://www.ibkrguides.com/clientportal/performanceandstatements/activityflex.htm)
 
-## 2. Select the sections and fields
+## 2. Select the report sections
 
-| Include | Sections |
-| --- | --- |
-| **Required** | **Trades**, **Cash Transactions** and **Corporate Actions**. Keep all three selected even when a period has no activity in one of them. |
-| **Useful when available** | **Account Information**, **Transfers**, **Open Positions** and **Conversion Rates**. These provide account, holding, transfer and exchange-rate evidence. |
-| **Optional supporting detail** | **Statement of Funds** provides context. The **Cash Transactions** section supplies cash records. |
-
-Use only the sections listed above so SonicTax can read the export. Open each selected section and keep all available transaction fields, including account and transaction IDs, dates and times, instrument identifiers, currencies, amounts, commissions and correction references.
-
-<details>
-<summary>See the Activity Flex Query section picker</summary>
+1. Account Information
+2. Cash Transactions
+3. Corporate Actions
+4. Open Positions
+5. Statement of Funds
+6. Trades *
+7. Transfers
 
 ![Activity Flex Query editor showing Trades, Cash Transactions and Corporate Actions selected along with optional sections](images/ibkr-flex/query-sections.png)
 
-The illustration shows one setup. Use the table above as your checklist and enable **Include Currency Rates?** in the next step.
+**Fields to select in Account Information**
 
-</details>
+![Account Information settings with Account ID, Account Alias, Model, Currency, Date Opened, Date Funded and Date Closed selected](images/ibkr-flex/account-information.png)
+
+- Account ID
+- Account Alias
+- Model
+- Currency
+- Date Opened
+- Date Funded
+- Date Closed
+
+**For all other sections**
+
+click **Select All** : SonicTax will only import the fields it requires 
+
+**Trades Section**
 
 In **Trades**, select **Execution** under **Options**, then tick **Select All** for the fields. Execution rows supply the trades SonicTax uses for calculations.
 
 ![Trades settings with Execution and Select All checked](images/ibkr-flex/trade-executions.png)
 
-If you include **Account Information**, keep **Account ID** and **Currency**. The lifecycle dates shown below can help when reviewing account coverage.
 
-<details>
-<summary>See the Account Information field picker</summary>
 
-![Account Information settings with Account ID, Account Alias, Model, Currency, Date Opened, Date Funded and Date Closed selected](images/ibkr-flex/account-information.png)
-
-</details>
-
-## 3. Set the XML and currency options
+## 3. Delivery and Gereral Configuration
 
 | Setting | Choose |
 | --- | --- |
@@ -59,7 +66,7 @@ Select **Continue**, review the query and save it.
 
 1. Return to **Flex Queries** and select **Run** beside your saved query.
 2. Choose the relevant account and date range, confirm **XML**, then download the result. If IBKR downloads a ZIP, extract the XML files before importing. [IBKR Client Portal download instructions](https://www.ibkrguides.com/clientportal/performanceandstatements/runflex.htm)
-3. Repeat for the accounts and periods you need. If older history spans several exports, use consecutive date ranges with no gaps. Keep the original XML files privately.
+3. Repeat for the accounts and periods you need. (IBKR linits a custon date range to 365 days)  If older history spans several exports, use consecutive date ranges with no gaps. Keep the original XML files privately.
 
 For share calculations, include the history needed to establish your opening pool and statement coverage through 30 days after the last disposal you want to finalise. For example, coverage through **5 May 2025** supplies the 30 days after a disposal on **5 April 2025**. Keep independent acquisition and transfer records for holdings from outside IBKR.
 
