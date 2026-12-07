@@ -14,7 +14,7 @@ from nicegui_export import credit_rule_form
 from sonictax_components import button
 
 
-def _reset_controls(store, reset_store, *, expanded):
+def _reset_controls(store, reset_store, *, expanded, show_policy_management):
     retained_references = ('Both options keep installed annual liability and Self Assessment reporting policies, '
                            'their active selections, HMRC reference data and bundled defaults.')
 
@@ -44,15 +44,18 @@ def _reset_controls(store, reset_store, *, expanded):
                         button('Confirm ' + label.lower(), partial(confirm, mode, dialog)).mark('confirm-reset-' + mode)
                 button(label, dialog.open).mark('open-reset-' + mode)
         ui.label(retained_references).classes('pilot-caption')
-        ui.label('Use Tax-year policies → Manage policies to change or restore an annual policy. '
-                 'External statement files, downloaded reports and existing backups are kept.').classes('pilot-caption')
+        external_files_note = 'External statement files, downloaded reports and existing backups are kept.'
+        if show_policy_management:
+            external_files_note = ('Use Tax-year policies → Manage policies to change or restore an annual policy. '
+                                   + external_files_note)
+        ui.label(external_files_note).classes('pilot-caption')
 
 
-def settings_view(state, submit, navigate, use_year, reset_store):
+def settings_view(state, submit, navigate, use_year, reset_store, *, show_policy_management):
     model = state.app_settings
     if model is None:
         return
-    tax_year_policies(state, use_year)
+    tax_year_policies(state, use_year, show_policy_management=show_policy_management)
     with ui.column().classes('pilot-panel pilot-editor').mark('automatic-fund-policies'):
         ui.label('Automatic fund treatments').classes('pilot-strong')
         ui.label('SonicTax labels eligible automatic treatments as assumptions. Saved fund decisions take precedence.')
@@ -78,4 +81,5 @@ def settings_view(state, submit, navigate, use_year, reset_store):
             if model.treaty_settings.get('treaty_context'):
                 with ui.expansion('Manage saved treaty eligibility').classes('pilot-full').mark('manage-treaty-eligibility'):
                     credit_rule_form(model.treaty_settings, state.year, save_rule, condition=True, existing_only=True)
-    _reset_controls(model.revision.store, partial(reset_store, model.revision), expanded=state.token == 'reset-sonictax')
+    _reset_controls(model.revision.store, partial(reset_store, model.revision), expanded=state.token == 'reset-sonictax',
+                    show_policy_management=show_policy_management)

@@ -262,6 +262,7 @@ def computation_model(directory, year, method, result, sources, *, annual_report
         disposal_workings(model, result, sources)
         if annual_report is not None:
             model['computation_reference'] = annual_report.get('computation_reference')
+            model['policy_qualifications'] = annual_report.get('policy_qualifications', ())
             model['companion_annual_summary'] = annual_report.get('companion_annual_summary')
             if not annual_report.get('tax_basis_needs_review'):
                 bridge = model['return_bridge'] = return_bridge(model, annual_report)
@@ -402,6 +403,8 @@ def render_computation(model):
     reference = model.get('computation_reference')
     if reference:
         story.append(p(f'Computation reference {reference}'))
+    for note in model.get('policy_qualifications', ()):
+        story.append(p(note, 'warning'))
     if model.get('companion_annual_summary'):
         story.append(p('Use the annual tax summary with the same reference for the corresponding return entries.'))
     saved_assumption_notes = model.get('saved_assumption_notes', ())

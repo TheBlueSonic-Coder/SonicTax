@@ -167,13 +167,14 @@ def can_download_figures(result, annual_report):
 
 
 def investment_pdf(result, *, annual_report=None, investment_only=False, liability_reason='',
-                   computation_reference=None):
+                   computation_reference=None, policy_qualifications=(), reporting_reason=''):
     """Render independently calculated facts from the selected snapshot."""
     from reportlab.lib.colors import HexColor
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
-    from return_reporting import capital_return_sections, fund_classification_notes, treasury_bill_limitations
+    from return_reporting import (GIFT_AID_NOTE, capital_return_sections, fund_classification_notes,
+                                  gift_aid_rows, treasury_bill_limitations)
 
     year = result.tax_year_start
     covered = result.partial_coverage or result.provisional_share_window
@@ -200,6 +201,8 @@ def investment_pdf(result, *, annual_report=None, investment_only=False, liabili
     reference = computation_reference or (annual_report or {}).get('computation_reference')
     if reference:
         add(f'Computation reference {reference}')
+    for note in policy_qualifications:
+        add(note)
     if mapped or basis_needs_review:
         add(ARISING_BASIS_NOTE)
     if basis_needs_review:
@@ -251,6 +254,12 @@ def investment_pdf(result, *, annual_report=None, investment_only=False, liabili
                                   ('Capital Gains Tax', estimate['capital_gains_tax']['cgt_gbp']),
                                   ('Total tax before credits', estimate['total_before_ftcr_gbp'])):
                 add(f'{label} · £{amount:,.2f}')
+            gift = gift_aid_rows(estimate)
+            if gift:
+                add('Gift Aid', 'Heading3')
+                for label, amount in gift:
+                    add(f'{label} · £{amount:,.2f}')
+                add(GIFT_AID_NOTE)
         add('Review your UK tax basis before using Self Assessment return entries or a Foreign Tax Credit Relief claim.')
         output = BytesIO()
         SimpleDocTemplate(output, pagesize=A4, title=title).build(story)
@@ -263,6 +272,8 @@ def investment_pdf(result, *, annual_report=None, investment_only=False, liabili
             add(annual_report['fund_payment_limitation'])
         if annual_report.get('fund_savings_tax_review'):
             add(annual_report['fund_savings_tax_review'])
+        if annual_report.get('outside_uk_interest_note'):
+            add(annual_report['outside_uk_interest_note'])
         dds_limitations = treasury_bill_limitations(annual_report)
         if dds_limitations:
             add('Unresolved Treasury bills', 'Heading3')
@@ -303,6 +314,8 @@ def investment_pdf(result, *, annual_report=None, investment_only=False, liabili
                     add(' · '.join(f'{key}: {value}' for key, value in row.items()))
     else:
         add('Year-specific Self Assessment boxes · Pending')
+        if reporting_reason:
+            add(reporting_reason)
     add('Annual tax credits · Pending')
     liability = (annual_report.get('liability') or {}).get('total_liability_gbp') if mapped else None
     if liability is None and mapped:
@@ -311,6 +324,8 @@ def investment_pdf(result, *, annual_report=None, investment_only=False, liabili
             add(liability_reason)
     else:
         add('Overall tax liability · ' + ('Pending' if liability is None else f'£{liability:,.2f}'))
+        if liability is None and liability_reason and not basis_needs_review:
+            add(liability_reason)
     if not mapped:
         story.append(Spacer(1, 10))
         add('Use the coverage and review details to interpret these investment figures.')

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- FICTIONAL SonicTax example. All names, identifiers and amounts are invented. -->
-<FlexQueryResponse queryName="FICTIONAL SonicTax Demo Orchard transfer" type="AF">
+<FlexQueryResponse queryName="FICTIONAL SonicTax transfer and investment income demo" type="AF">
   <FlexStatements count="1">
     <FlexStatement accountId="U90000001" fromDate="06-Apr-24" toDate="05-May-25">
       <AccountInformation accountId="U90000001" name="SonicTax Fictional Demo" currency="GBP" />
@@ -11,12 +11,46 @@
           currency="GBP" isin="GBDEMO000013" symbol="DMOA" description="Demo Orchard plc" transferPrice="0" />
       </Transfers>
       <Trades>
+        <Trade accountId="U90000001" transactionID="DEMO-REIT-BUY-1" levelOfDetail="EXECUTION"
+          dateTime="04-Sep-2412:00:00" tradeDate="04-Sep-24" buySell="BUY" quantity="20"
+          tradePrice="5" tradeMoney="100" proceeds="-100" ibCommission="-1" ibCommissionCurrency="GBP"
+          currency="GBP" assetCategory="STK" subCategory="REIT" conid="90000002"
+          isin="GBDEMO000021" symbol="DPRT" description="Demo Properties REIT plc"
+          listingExchange="LSE" issuerCountryCode="GB" transactionType="ExchTrade" notes="" />
         <Trade accountId="U90000001" transactionID="DEMO-SALE-1" levelOfDetail="EXECUTION"
           dateTime="12-Nov-2412:00:00" tradeDate="12-Nov-24" buySell="SELL" quantity="-10"
           tradePrice="18" tradeMoney="-180" proceeds="180" ibCommission="-1" ibCommissionCurrency="GBP"
           currency="GBP" assetCategory="STK" subCategory="COMMON" conid="90000001"
           isin="GBDEMO000013" symbol="DMOA" description="Demo Orchard plc"
           issuerCountryCode="GB" transactionType="ExchTrade" notes="" />
+        <Trade accountId="U90000001" transactionID="DEMO-WRITE-OPEN-1" levelOfDetail="EXECUTION"
+          dateTime="03-Dec-2412:00:00" tradeDate="03-Dec-24" buySell="SELL" quantity="-1" openCloseIndicator="O"
+          tradePrice="1.25" tradeMoney="-125" proceeds="125" ibCommission="-1" ibCommissionCurrency="GBP" netCash="124"
+          currency="GBP" assetCategory="OPT" subCategory="P" conid="90000003" listingExchange="ICEEU"
+          symbol="DMOA 21MAR25 16 P" description="DMOA 21MAR25 16 PUT" putCall="P" strike="16" expiry="20250321" multiplier="100"
+          underlyingConid="90000001" underlyingSymbol="DMOA" underlyingSecurityID="GBDEMO000013" underlyingListingExchange="LSE"
+          underlyingCategory="STK" transactionType="ExchTrade" notes="" />
+        <Trade accountId="U90000001" transactionID="DEMO-WRITE-CLOSE-1" levelOfDetail="EXECUTION"
+          dateTime="17-Dec-2412:00:00" tradeDate="17-Dec-24" buySell="BUY" quantity="1" openCloseIndicator="C"
+          tradePrice="0.65" tradeMoney="65" proceeds="-65" ibCommission="-1" ibCommissionCurrency="GBP" netCash="-66"
+          currency="GBP" assetCategory="OPT" subCategory="P" conid="90000003" listingExchange="ICEEU"
+          symbol="DMOA 21MAR25 16 P" description="DMOA 21MAR25 16 PUT" putCall="P" strike="16" expiry="20250321" multiplier="100"
+          underlyingConid="90000001" underlyingSymbol="DMOA" underlyingSecurityID="GBDEMO000013" underlyingListingExchange="LSE"
+          underlyingCategory="STK" transactionType="ExchTrade" notes="" />
+        <Trade accountId="U90000001" transactionID="DEMO-PURCHASE-OPEN-1" levelOfDetail="EXECUTION"
+          dateTime="08-Jan-2512:00:00" tradeDate="08-Jan-25" buySell="BUY" quantity="1" openCloseIndicator="O"
+          tradePrice="0.80" tradeMoney="80" proceeds="-80" ibCommission="-1" ibCommissionCurrency="GBP" netCash="-81"
+          currency="GBP" assetCategory="OPT" subCategory="C" conid="90000004" listingExchange="ICEEU"
+          symbol="DMOA 21MAR25 19 C" description="DMOA 21MAR25 19 CALL" putCall="C" strike="19" expiry="20250321" multiplier="100"
+          underlyingConid="90000001" underlyingSymbol="DMOA" underlyingSecurityID="GBDEMO000013" underlyingListingExchange="LSE"
+          underlyingCategory="STK" transactionType="ExchTrade" notes="" />
+        <Trade accountId="U90000001" transactionID="DEMO-PURCHASE-CLOSE-1" levelOfDetail="EXECUTION"
+          dateTime="05-Feb-2512:00:00" tradeDate="05-Feb-25" buySell="SELL" quantity="-1" openCloseIndicator="C"
+          tradePrice="1.35" tradeMoney="-135" proceeds="135" ibCommission="-1" ibCommissionCurrency="GBP" netCash="134"
+          currency="GBP" assetCategory="OPT" subCategory="C" conid="90000004" listingExchange="ICEEU"
+          symbol="DMOA 21MAR25 19 C" description="DMOA 21MAR25 19 CALL" putCall="C" strike="19" expiry="20250321" multiplier="100"
+          underlyingConid="90000001" underlyingSymbol="DMOA" underlyingSecurityID="GBDEMO000013" underlyingListingExchange="LSE"
+          underlyingCategory="STK" transactionType="ExchTrade" notes="" />
       </Trades>
       <CashTransactions>
         <CashTransaction accountId="U90000001" transactionID="DEMO-DIVIDEND-1" actionID="DEMO-DIV-1"
@@ -24,7 +58,28 @@
           settleDate="16-Oct-24" amount="10" currency="GBP" assetCategory="STK" subCategory="COMMON"
           conid="90000001" isin="GBDEMO000013" symbol="DMOA" issuerCountryCode="GB"
           dividendType="Ordinary Dividend" description="DMOA (GBDEMO000013) CASH DIVIDEND GBP 0.25 PER SHARE (Ordinary Dividend)" />
+        <CashTransaction accountId="U90000001" transactionID="DEMO-INTEREST-1"
+          type="Broker Interest Received" levelOfDetail="DETAIL" dateTime="03-Feb-2512:00:00" reportDate="03-Feb-25"
+          settleDate="03-Feb-25" amount="7.50" currency="GBP" description="GBP CREDIT INT FOR JAN-2025" />
+        <CashTransaction accountId="U90000001" transactionID="DEMO-PID-1" actionID="DEMO-PID-ACTION-1"
+          type="Dividends" levelOfDetail="DETAIL" dateTime="14-Feb-2512:00:00" reportDate="14-Feb-25"
+          settleDate="14-Feb-25" amount="12.00" currency="GBP" assetCategory="STK" subCategory="REIT"
+          conid="90000002" isin="GBDEMO000021" symbol="DPRT" listingExchange="LSE" issuerCountryCode="GB"
+          dividendType="PropertyIncomeDividend" description="DPRT (GBDEMO000021) CASH DIVIDEND GBP 0.60 PER SHARE (Property Income Distribution)" />
+        <CashTransaction accountId="U90000001" transactionID="DEMO-PID-TAX-1" actionID="DEMO-PID-ACTION-1"
+          type="Withholding Tax" levelOfDetail="DETAIL" dateTime="14-Feb-2512:00:00" reportDate="14-Feb-25"
+          settleDate="14-Feb-25" amount="-2.40" currency="GBP" assetCategory="STK" subCategory="REIT"
+          conid="90000002" isin="GBDEMO000021" symbol="DPRT" listingExchange="LSE" issuerCountryCode="GB"
+          description="DPRT (GBDEMO000021) CASH DIVIDEND GBP 0.60 PER SHARE - GB Tax" />
       </CashTransactions>
+      <StmtFunds>
+        <StatementOfFundsLine accountId="U90000001" transactionID="DEMO-PID-1" actionID="DEMO-PID-ACTION-1"
+          date="14-Feb-25" reportDate="14-Feb-25" activityCode="DIV" conid="90000002" currency="GBP"
+          amount="12.00" credit="12.00" debit="" />
+        <StatementOfFundsLine accountId="U90000001" transactionID="DEMO-PID-TAX-1" actionID="DEMO-PID-ACTION-1"
+          date="14-Feb-25" reportDate="14-Feb-25" activityCode="FRTAX" conid="90000002" currency="GBP"
+          amount="-2.40" credit="" debit="-2.40" />
+      </StmtFunds>
       <CorporateActions />
     </FlexStatement>
   </FlexStatements>

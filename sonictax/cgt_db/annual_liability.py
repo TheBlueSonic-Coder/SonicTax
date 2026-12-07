@@ -16,7 +16,8 @@ from .interest import ORDINARY_INTEREST, SECURITIES_LENDING_INTEREST
 from .hs263 import Hs263Item, calculate_sequential_hs263, optimise_hs263
 from .income_tax_baseline import (IncomeTaxInputs, ReturnBoxInputs,
     calculate_baseline, calculate_return_presentation, calculate_personal_income)
-from .tax_policy import LiabilityPolicy, liability_policy, parse_liability_values
+from .pension_relief import assess_pension
+from .tax_policy import LiabilityPolicy, liability_policy, parse_liability_values, uk_interest_withholding_rate
 
 ZERO = Decimal(0)
 ONE = Decimal(1)
@@ -298,19 +299,64 @@ PERSONAL_AMOUNTS = (
     'pensions_and_state_benefits_gbp', 'personal_pension_contributions_gbp',
     'gift_aid_donations_gbp', 'available_brought_forward_capital_losses_gbp')
 
+LEGACY_UK_INTEREST = 'other_uk_interest_gbp'
+UNTAXED_UK_INTEREST = 'untaxed_uk_interest_gbp'
+TAXED_UK_INTEREST = 'taxed_uk_interest_net_gbp'
+
+
+def outside_uk_interest(personal):
+    """Retain the legacy amount until the investor replaces it with both answers."""
+    previous = personal.get(LEGACY_UK_INTEREST)
+    if previous is not None and (not isinstance(previous, Decimal) or not previous.is_finite() or previous != ZERO):
+        return previous, None, None
+    return None, personal.get(UNTAXED_UK_INTEREST, previous), personal.get(TAXED_UK_INTEREST, previous)
+
+
+def missing_personal_amounts(personal):
+    names = [name for name in PERSONAL_AMOUNTS if name != LEGACY_UK_INTEREST and personal.get(name) is None]
+    previous, untaxed, taxed_net = outside_uk_interest(personal)
+    if previous is None:
+        names.extend(name for name, value in ((UNTAXED_UK_INTEREST, untaxed),
+                     (TAXED_UK_INTEREST, taxed_net)) if value is None)
+    return names
+
+
+def gross_taxed_uk_interest(net, rate):
+    with localcontext(Context(prec=200)):
+        return net / (ONE - rate)
+
+
+def _gift_aid_donor_tax(actual, gross, gross_up, income_tax, cgt, source_credit):
+    # SA110 A269 and A270 each discard pence. The full gross amount is
+    # still used for adjusted net income and the band extensions. Compute
+    # the whole-pound tax directly from the annual gross-up factor so a
+    # recurring implied rate cannot round across a boundary.
+    required = (_whole(gross) * (gross_up - ONE)) // gross_up
+    cover = income_tax + cgt
+    charge = max(ZERO, required - cover)
+    # TIOPA 2010 s41. Only existing source-eligible credit can use the
+    # excess cover. Neither the charge nor ordinary CGT is a credit.
+    credit = min(source_credit, max(ZERO, cover - required)) if source_credit is not None else None
+    return credit, dict(actual_donations_gbp=actual, gross_donations_gbp=gross,
+        tax_treated_as_deducted_gbp=required,
+        qualifying_income_tax_gbp=income_tax, qualifying_cgt_gbp=cgt,
+        additional_charge_gbp=charge,
+        ftcr_restriction_gbp=source_credit-credit if credit is not None else None)
+
 
 def calculate_personal_liability(year, personal, income, capital_rows, oig_rows,
                                  ftcr_items=None, *, policy=None):
     """Current saved UI inputs plus existing investment facts, not an old claim.
 
     Exact-ledger estimate, with tax components truncated to pennies. Does not
-    implement return-box mappings/rounding, NI, loan repayments or other charges.
+    implement return-box mappings, NI or loan repayments. Gift Aid cover uses
+    the SA110 whole-pound convention within this exact-ledger calculation.
     FTCR items are existing source-bound dividend candidates; None means unknown.
     """
     policy = _selected_policy(year, policy)
     if personal is None:
         raise RunnerError('Save personal information for this tax year first')
-    unanswered = [name for name in PERSONAL_AMOUNTS if personal.get(name) is None]
+    unanswered = missing_personal_amounts(personal)
     if unanswered:
         raise RunnerError('Complete each personal amount, using 0 only for a confirmed nil amount')
     if personal.get('taxpayer_region') not in ('England', 'Wales', 'Northern Ireland'):
@@ -322,21 +368,15 @@ def calculate_personal_liability(year, personal, income, capital_rows, oig_rows,
             legacy['additional_reliefs_declared'] != 'nil' or legacy['relevant_tax_charges_declared'] != 'nil' or
             legacy['other_capital_disposals_declared'] != 'none'):
         raise RunnerError('Retained personal inputs declare additional losses, disposals, reliefs or charges outside the supported calculation')
-    if any(not isinstance(personal[k], Decimal) or not personal[k].is_finite() or personal[k] < ZERO
-           for k in PERSONAL_AMOUNTS):
+    previous_interest, untaxed_interest, taxed_interest_net = outside_uk_interest(personal)
+    amounts = [personal[k] for k in PERSONAL_AMOUNTS if k != LEGACY_UK_INTEREST]
+    amounts.extend((untaxed_interest, taxed_interest_net) if previous_interest is None else (previous_interest,))
+    if any(not isinstance(value, Decimal) or not value.is_finite() or value < ZERO for value in amounts):
         raise RunnerError('Personal amounts must be finite nonnegative Decimals')
     with localcontext(Context(prec=200)):
-        pension = personal['personal_pension_contributions_gbp']
-        if pension:
-            basis = personal.get('personal_pension_payment_basis')
-            if basis not in ('Actual amount paid', 'Gross amount including provider tax relief'):
-                raise RunnerError('Identify the payment basis for relief-at-source pension contributions')
-            pension *= policy.gross_up if basis == 'Actual amount paid' else ONE
-            if pension > max(policy.pension_minimum_earnings_limit,personal['employment_income_gbp']):
-                raise RunnerError('Pension relief above the earnings evidenced by employment income (or £{:,.0f}) is unsupported'.format(policy.pension_minimum_earnings_limit))
-            if pension > policy.pension_standard_annual_limit:
-                raise RunnerError('Pension contributions above £{:,.0f} require annual-allowance/carry-forward support'.format(policy.pension_standard_annual_limit))
-        gift = personal['gift_aid_donations_gbp'] * policy.gross_up
+        pension, pension_assessment = assess_pension(personal, policy)
+        actual_gift = personal['gift_aid_donations_gbp']
+        gift = actual_gift * policy.gross_up
         reliefs = pension + gift
         for name in ('pid_gross', 'pid_tax', 'ordinary_interest', 'syep', 'dividends'):
             if not isinstance(income.get(name), Decimal) or not income[name].is_finite() or income[name] < ZERO:
@@ -349,7 +389,13 @@ def calculate_personal_liability(year, personal, income, capital_rows, oig_rows,
         dds = income.get('treasury_bill_dds', ZERO)
         if not isinstance(dds, Decimal) or not dds.is_finite() or dds < ZERO:
             raise ValueError('Treasury bill DDS profit must be a non-negative sterling amount')
-        savings = personal['other_uk_interest_gbp'] + income['ordinary_interest'] + dds
+        interest_rate, taxed_interest_gross, interest_tax = None, ZERO, ZERO
+        if taxed_interest_net:
+            interest_rate = uk_interest_withholding_rate(policy)
+            taxed_interest_gross = gross_taxed_uk_interest(taxed_interest_net, interest_rate)
+            interest_tax = taxed_interest_gross - taxed_interest_net
+        external_interest = previous_interest if previous_interest is not None else untaxed_interest + taxed_interest_gross
+        savings = external_interest + income['ordinary_interest'] + dds
         dividends = personal['other_uk_company_dividends_gbp'] + income['dividends']
 
         def liability(dividend_pool):
@@ -386,15 +432,23 @@ def calculate_personal_liability(year, personal, income, capital_rows, oig_rows,
         capital = _capital(capital_rows,False,taxable_income,
             personal['available_brought_forward_capital_losses_gbp'],
             policy.basic_limit+reliefs,True,policy=policy)
-        total_before_credit = pre+capital['cgt_gbp']
+        cgt = capital['cgt_gbp']
+        total_before_credit = pre+cgt
+        gift_aid = {}
+        if actual_gift:
+            credit, assessment = _gift_aid_donor_tax(actual_gift, gift, policy.gross_up, pre, cgt, credit)
+            total_before_credit += assessment['additional_charge_gbp']
+            gift_aid = {'gift_aid': assessment}
         total = total_before_credit-credit if credit is not None else None
-        if gift and total is not None and gift-personal['gift_aid_donations_gbp'] > total:
-            raise RunnerError('Gift Aid donor tax shortfall is outside the supported calculation; no final liability is shown')
-        deductions = personal['paye_tax_deducted_gbp'] + income['pid_tax']
+        deductions = personal['paye_tax_deducted_gbp'] + income['pid_tax'] + interest_tax
+        interest_evidence = (dict(taxed_uk_interest_gross_gbp=taxed_interest_gross,
+            taxed_uk_interest_rate=interest_rate, uk_interest_tax_deducted_gbp=interest_tax)
+            if taxed_interest_net else {})
         return dict(tax_year_start=year, income_tax=asdict(baseline),
             adjusted_net_income_gbp=computed['adjusted_net_income_gbp'],
             personal_allowance_gbp=computed['personal_allowance_gbp'],
             gross_pension_gbp=pension,gross_gift_aid_gbp=gift,
+            **({'pension_relief': pension_assessment} if pension_assessment is not None else {}),
             gross_band_extension_gbp=reliefs,
             income_tax_before_reliefs_gbp=_penny(unrelieved.income_tax_before_reliefs),
             income_tax_relief_gbp=_penny(unrelieved.income_tax_before_reliefs)-pre,
@@ -405,4 +459,5 @@ def calculate_personal_liability(year, personal, income, capital_rows, oig_rows,
             total_liability_gbp=total, paye_gbp=personal['paye_tax_deducted_gbp'],
             uk_pid_tax_deducted_gbp=income['pid_tax'], tax_deducted_gbp=deductions,
             balance_after_supported_deductions_gbp=total-deductions if total is not None else None,
-            scope='Calculated estimate for supplied income and investment gains; FTCR is a calculated limit, not approval of a final claim')
+            scope='Calculated estimate for supplied income and investment gains; FTCR is a calculated limit, not approval of a final claim',
+            **interest_evidence, **gift_aid)

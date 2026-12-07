@@ -479,8 +479,9 @@ class ClassificationDraft:
 class PilotState:
     """Server memory owned by one browser tab, never a decision store."""
 
-    def __init__(self, service, tab_id='', worker=asyncio.to_thread):
+    def __init__(self, service, tab_id='', worker=asyncio.to_thread, *, allow_unreviewed_policies=False):
         self.service, self.tab_id = service, tab_id
+        self.allow_unreviewed_policies = allow_unreviewed_policies
         self.store_epoch = service.store_epoch
         self.worker = partial(worker, service.run_operation, self.store_epoch)
         self._worker = worker
@@ -787,7 +788,8 @@ class PilotState:
         for _ in range(2):
             if generation != self.generation:
                 return False
-            model = await self.worker(load_export, self.service.directory, year, method, result, view.inputs.database)
+            model = await self.worker(partial(load_export, self.service.directory, year, method, result,
+                                              view.inputs.database, allow_unreviewed=self.allow_unreviewed_policies))
             current_marker = await self.worker(self.service.reporting_marker, year)
             if generation != self.generation:
                 return False

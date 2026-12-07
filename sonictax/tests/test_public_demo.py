@@ -65,8 +65,12 @@ def test_fictional_statement_reaches_calculations_and_downloads_from_empty_store
         assert result.shares.result.net_gain_gbp == Decimal('79')
         income, = result.investment_income.result.reporting_totals
         assert income.taxable_dividends_gbp == Decimal('10')
-        pool, = result.share_calculation.calculation.database_result.calculation.closing_pools
-        assert (pool.quantity, pool.cost) == (Decimal('30'), Decimal('300'))
+        pools = result.share_calculation.calculation.database_result.calculation.closing_pools
+        assert {(pool.quantity, pool.cost) for pool in pools} == {(Decimal(30), Decimal(300)), (Decimal(20), Decimal(101))}
+        assert result.written_options.result.net_gain_gbp == Decimal('58')
+        assert result.purchased_options.result.net_gain_gbp == Decimal('53')
+        assert result.investment_income.result.interest.ordinary_interest_gbp == Decimal('7.50')
+        assert (income.pid_gross_gbp, income.pid_tax_gbp) == (Decimal('12'), Decimal('2.40'))
 
         export = load_export(directory, YEAR, METHOD, result, service.revision())
         save_personal_form(directory, export, {GROSS: '20000', 'taxpayer_region': 'England'}, True)

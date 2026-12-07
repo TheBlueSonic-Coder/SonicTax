@@ -13,8 +13,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from cgt_db.annual_income import FtcrClaimDecision, FTCR_APPROVED, _claim
-from cgt_db.annual_liability import PERSONAL_AMOUNTS
+from cgt_db.annual_liability import (LEGACY_UK_INTEREST, PERSONAL_AMOUNTS, TAXED_UK_INTEREST,
+                                    missing_personal_amounts, outside_uk_interest)
 from cgt_db.hs263 import Hs263Row, Hs263Schedule
+from cgt_db.pension_relief import PENSION_AMOUNT, PENSION_CONFIRMED, RELEVANT_EARNINGS
 from cgt_matching.runner import _object, _no_number
 from annual_policy_resolution import resolve_annual_policies
 
@@ -306,8 +308,109 @@ def _investment_binding(result, code_hashes):
     return _hash(facts)
 
 
+# UK interest split from 799ce35. Preserve an old choice only when all
+# other calculation code, facts, personal amounts, policy and liability match.
+# Include the committed and Windows checkout line endings of the audited files.
+_UK_INTEREST_PREDECESSORS = {
+    'cgt_db/annual_liability.py': {
+        '24da5031cdf4c0413f67f2e49c62f1cde61bfda3ac61caeb8e9fd54f2939f449':
+            '0480d2adb6e653ad6ab2039b97b8e980d5104bb65a7abfc8dd1001da20431b12',
+        '898156d388cc22ec9dc01380a9fb72aedf694613f776f275f6061e359ef3de9f':
+            'e9cde129a8a8ef06cdf79ff19a5b7a7ce0b5fb7fc969ac7fd3511327f6366018',
+    },
+    'cgt_db/tax_policy.py': {
+        '0186f46bf7bd866267ad6b68cdb3faceaf14c47fa8f3d8124be1bb03abeac9ab':
+            '2fcf9533ece2911840a2c160be2197c06a5dfca3f84527e6b4fc6993f67642c1',
+        '74cb723eb0ded42540f1530ec0e654b759805d4764e4806c744e8661196db5cc':
+            '151eae8357a248de1b836e899adffc5714843b096f2bc932c9c4a932adc2be58',
+    },
+    'cgt_matching/annual_return_policy.py': {
+        '27792f79c662252b4463caf5f7f523980c50a2dda816c5190500ec4586ed3f72':
+            '9f25b2bbc9cba57067b8d6552127267a10f8a9c6ff088d359e4d4b8eaa6126e8',
+        'b3e09a4b367f91e15d3efbe54bb1492bc20589d9142d965b8891ff7a83b8ef89':
+            '3eee743dccd57adc9767a458c478a2dfd31c043d6a828b3de58ec187e40dd7d1',
+    },
+}
+
+
+# The Gift Aid assessment is absent from nil-donation liability. Recognise
+# only the reviewed code transition from 9cfec5f (LF and CRLF).
+_GIFT_AID_PREDECESSORS = {
+    '0030db07f199e6ebac62730e10a48e2fa9a573362a0d8fbe7d982ccddf0a7877':
+        '24da5031cdf4c0413f67f2e49c62f1cde61bfda3ac61caeb8e9fd54f2939f449',
+    'c969097657e5861a4b3a9f51aaf84c63d8492a772d5d79967cfa2f0fff7ffa8f':
+        '898156d388cc22ec9dc01380a9fb72aedf694613f776f275f6061e359ef3de9f',
+}
+
+
+# Reviewed transition from 1f92217, for Git's LF and CRLF checkouts. The
+# unchanged personal, liability, policy and investment facts must also match.
+_PENSION_RELIEF_PREDECESSORS = {
+    'cgt_db/annual_liability.py': {
+        '2c20073c114cdcb22d5e4311f951c9991d93483aa4d94705b5a41b5153862fc0':
+            '0030db07f199e6ebac62730e10a48e2fa9a573362a0d8fbe7d982ccddf0a7877',
+        '3b7ea360d9f86fb7109d0bc450bbf8e0048c82b32e830dca7bf6020fa55d57c0':
+            'c969097657e5861a4b3a9f51aaf84c63d8492a772d5d79967cfa2f0fff7ffa8f',
+    },
+    'cgt_db/personal_inputs.py': {
+        '1e33635561da236e9486954b6b91140813e0324ed3f2eaf68e5efa28aa869c0e':
+            'ad1fb6046ff18972a9692e5e860280c75efeced8b02a4392339ce820582f4119',
+        'db7794e837deb09d0c131ba9206a0b538957f615feea55254d1bc779cccf06f6':
+            '231e181a2099097cd8ba1533d4cd0473ab9e698a65efc92cfcc5ae02f74d8e6d',
+    },
+    'cgt_db/pension_relief.py': {
+        '14448ccd35b9cf756f26fe14bb4c58fc362c0e9961e85d600857af4cc6e5d545': None,
+        'a1727f2935862bbaff455ef9161fe742319f31f29db9dd9f0b5f3f5bfa08149d': None,
+    },
+}
+
+
+# Annual policy catalogue and printed SA108 page changes from 055922a.
+# Only these audited LF/CRLF source transitions can be substituted. The
+# stored liability, effective policy, evidence and eligibility still have to match.
+_ANNUAL_CATALOGUE_PREDECESSORS = {
+    'cgt_db/tax_policy_store.py': {
+        'f7138627254b146c1ab0e1562e10559ec27834201ab70e71ad6308131b259e71':
+            'ddd2578eec2ca930f44f766c87ccd412ce6d9be914a1405e95cd0f07de77634f',
+        'd82d17aeeee257984e5246eac0ef23bdd0a28f4823bf126df479e135a7fae7e1':
+            '6073d5f825e94dfbc70197063c85c2a1bf27c5a47d7bb9a876a8404a7686a760',
+    },
+    'cgt_matching/annual_policy_data.py': {
+        '9d478a7b37c6758a54c693538516a61295e2ad345c707bbc1e22a870c64c05c4':
+            'ade381440278d84b864abcbae32f23faf4b923ebfab133f3371f22da80d1de61',
+        '951d76f7344b3df1e3a1a2b58caa1697437a2dad585eea7dbcddb3e124cf0e68':
+            '24b926ce8f22d420be0fee4dc690d3d0e01fdadd4248e97b34a473877a170eaf',
+    },
+    'cgt_matching/annual_return_policy.py': {
+        '6e41d45d6f84ef1641a76dac41b7fa76179888f915b1c1ab864a39944ad6d8af':
+            '27792f79c662252b4463caf5f7f523980c50a2dda816c5190500ec4586ed3f72',
+        '0415b961f1874909ba637b3f11070bbfe3d91ecee904bf3efa6c5c66cd837ebc':
+            'b3e09a4b367f91e15d3efbe54bb1492bc20589d9142d965b8891ff7a83b8ef89',
+    },
+}
+
+
 def _previous_code_manifests(code_hashes):
-    candidates = _policy_simplification_predecessors(code_hashes)
+    candidates = []
+    if all(code_hashes.get(path) in versions for path, versions in _ANNUAL_CATALOGUE_PREDECESSORS.items()):
+        candidates.append(code_hashes | {path: versions[code_hashes[path]]
+                                         for path, versions in _ANNUAL_CATALOGUE_PREDECESSORS.items()})
+    for candidate in (code_hashes, *candidates):
+        if all(candidate.get(path) in versions for path, versions in _PENSION_RELIEF_PREDECESSORS.items()):
+            previous = {path: _PENSION_RELIEF_PREDECESSORS.get(path, {}).get(digest, digest)
+                        for path, digest in candidate.items()}
+            candidates.append({path: digest for path, digest in previous.items() if digest is not None})
+    path = 'cgt_db/annual_liability.py'
+    for candidate in (code_hashes, *candidates):
+        candidates.extend(_policy_simplification_predecessors(candidate))
+        before_gift_aid = _GIFT_AID_PREDECESSORS.get(candidate.get(path))
+        if before_gift_aid:
+            candidates.append(candidate | {path: before_gift_aid})
+    for candidate in (code_hashes, *candidates):
+        if all(candidate.get(path) in versions for path, versions in _UK_INTEREST_PREDECESSORS.items()):
+            previous = candidate | {path: versions[candidate[path]]
+                                    for path, versions in _UK_INTEREST_PREDECESSORS.items()}
+            candidates.extend((previous, *_policy_simplification_predecessors(previous)))
     for candidate in (code_hashes, *candidates):
         candidates.extend(candidate | prior for manifests, prior in _OPTIONAL_EVIDENCE_RELEASES
                           if _hash(candidate) in manifests)
@@ -636,7 +739,14 @@ def binding(year, personal, result, liability, directory=None, *, annual_policie
     p=personal or {}
     inputs={name:p.get(name) for name in PERSONAL_AMOUNTS+(
         'taxpayer_region','residence_basis','personal_pension_payment_basis')}
-    # Pension reporting portions do not affect liability or credit eligibility.
+    previous_interest, untaxed_interest, taxed_interest_net = outside_uk_interest(p)
+    if previous_interest is None:
+        inputs[LEGACY_UK_INTEREST] = untaxed_interest
+    if taxed_interest_net:
+        inputs[TAXED_UK_INTEREST] = taxed_interest_net
+    if p.get(PENSION_AMOUNT):
+        inputs[PENSION_CONFIRMED] = p.get(PENSION_CONFIRMED)
+        inputs[RELEVANT_EARNINGS] = p.get(RELEVANT_EARNINGS)
     hashes=dict(personal=_hash(inputs),investment=_investment_binding(result, result.code_hashes),
                 liability=_hash(liability))
     hashes['policy']=current_policy['sha256']
@@ -817,7 +927,7 @@ def historical_comparison(directory, year, personal, result, liability, state=No
         else:
             model['current_credit']=liability['ftcr_gbp']
     if personal is not None:
-        missing=[name for name in PERSONAL_AMOUNTS if personal.get(name) is None]
+        missing=missing_personal_amounts(personal)
         if missing:
             dependencies.append('Unanswered personal amounts for this year: '+', '.join(missing))
     if model['saved_claim'] is not None and model['current_credit'] is not None:

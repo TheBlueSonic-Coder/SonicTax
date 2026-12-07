@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1.3
+
+- Added built-in annual liability policies for 2023/24 through 2026/27 and Self Assessment mappings through 2025/26.
+- Added confirmation-based recovery for local policy overrides.
+- Separated taxed and untaxed UK interest and improved Gift Aid and relief-at-source pension calculations.
+
 ## v0.1.2
 
 - SonicTax opens on Import IBKR statements.

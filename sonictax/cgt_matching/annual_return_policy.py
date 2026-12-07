@@ -7,7 +7,7 @@ from typing import Mapping
 
 from .annual_policy_data import (PolicyIdentity, bundled_document, bundled_years, definition_parts, load_bundled_policies,
                                  require_fields, string_list, verify_bundled_resource)
-from .sa108_reporting import Sa108TaxYearPolicy, sa108_from_definition
+from .sa108_reporting import SA108_CATEGORIES, Sa108TaxYearPolicy, sa108_from_definition
 
 
 _REQUIRED_ENTRIES = (
@@ -29,10 +29,14 @@ class ReturnPolicy:
     pid_description: str
     dds_overseas_savings: bool
     capital_page: str
+    capital_section_pages: Mapping[str, str]
     capital_fields: Mapping[str, tuple[str, str]]
     capital_loss_rows: tuple[tuple[str, str], ...]
     capital_adjustment: tuple[str, str, str] | None
     capital: Sa108TaxYearPolicy
+
+    def page_for(self, category):
+        return self.capital_section_pages.get(category, self.capital_page)
 
 
 def _row(values, count):
@@ -49,19 +53,28 @@ def _load_return_policy(year):
 
 
 def return_from_definition(identity, values, *, references=()):
-    require_fields(values, ('entries', 'country_codes', 'pid_includes_reviewed_lending',
+    required = ('entries', 'country_codes', 'pid_includes_reviewed_lending',
                              'dds_overseas_savings', 'pid_description', 'sa108', 'capital_page',
-                             'capital_fields', 'capital_loss_rows', 'capital_adjustment'), 'Return policy')
+                             'capital_fields', 'capital_loss_rows', 'capital_adjustment')
+    if 'capital_section_pages' in values:
+        required += ('capital_section_pages',)
+    require_fields(values, required, 'Return policy')
     capital = sa108_from_definition(identity, values)
     legacy_lending = values['pid_includes_reviewed_lending']
     dds = values['dds_overseas_savings']
     if type(legacy_lending) is not bool or type(dds) is not bool:
         raise ValueError('Unsupported return routing')
     required_entries = _REQUIRED_ENTRIES if legacy_lending else (*_REQUIRED_ENTRIES, 'foreign_lending')
+    if isinstance(values['entries'], dict) and 'taxed_uk_interest' in values['entries']:
+        required_entries = (*required_entries, 'taxed_uk_interest')
     require_fields(values['entries'], required_entries, 'Return entries')
     # A null lending destination keeps source amounts visible outside the paper boxes.
     entries = {key: _row(value, 3) for key, value in values['entries'].items()
                if key != 'foreign_lending' or value is not None}
+    # Existing portable definitions predate this entry. These editions of
+    # SA100 all use TR3 box 1 for the net amount of taxed UK interest.
+    if identity.tax_year_start in (2023, 2024, 2025):
+        entries.setdefault('taxed_uk_interest', ('TR3 1', 'Taxed UK interest (after tax)', 'down'))
     # Repeated boxes represent claim states, grouping views or distinct SA106 tables.
     independent_boxes = [row[0] for key, row in entries.items()
                          if key not in ('confirmed_ftcr', 'foreign_savings', 'group_treaty_tax')]
@@ -83,6 +96,10 @@ def return_from_definition(identity, values, *, references=()):
     if not isinstance(description, str) or not description.strip() or (
             not isinstance(page, str) or not re.fullmatch(r'CG[0-9]+', page)):
         raise ValueError('Invalid return descriptions or capital page')
+    pages = values.get('capital_section_pages', {})
+    if (not isinstance(pages, dict) or pages.keys() - set(SA108_CATEGORIES)
+            or any(not isinstance(value, str) or not re.fullmatch(r'CG[0-9]+', value) for value in pages.values())):
+        raise ValueError('Invalid SA108 section pages')
     require_fields(values['capital_fields'], CAPITAL_FIELDS, 'Capital fields')
     capital_fields = {key: _row(value, 2) for key, value in values['capital_fields'].items()}
     if capital_fields['disposal_count'][1] != 'down':
@@ -96,7 +113,7 @@ def return_from_definition(identity, values, *, references=()):
         raise ValueError('Capital adjustment disagrees with form boxes')
     adjustment = _row(raw_adjustment, 3) if raw_adjustment is not None else None
     return ReturnPolicy(identity, tuple(references), MappingProxyType(entries), MappingProxyType(countries),
-                        legacy_lending, description, dds, page, MappingProxyType(capital_fields),
+                        legacy_lending, description, dds, page, MappingProxyType(pages.copy()), MappingProxyType(capital_fields),
                         losses, adjustment, capital)
 
 

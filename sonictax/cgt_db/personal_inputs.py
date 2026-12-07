@@ -23,6 +23,11 @@ def load_reviewed_personal_inputs(path, tax_year):
     """Read exact confirmed facts; absent inputs never become assumed zeroes."""
     payload = json.loads(Path(path).read_text(encoding='utf8'),
         object_pairs_hook=_object, parse_float=_no_number, parse_constant=_no_number)
+    return validate_reviewed_personal_inputs(payload, tax_year)
+
+
+def validate_reviewed_personal_inputs(payload, tax_year):
+    """Validate a standalone reviewed record or its retained copy."""
     expected = set(MONEY_FIELDS + BOOL_FIELDS + TEXT_FIELDS) | {'format_version','tax_year_start'}
     if (not isinstance(payload, dict) or set(payload) != expected or
             type(payload['format_version']) is not int or payload['format_version'] != 1 or

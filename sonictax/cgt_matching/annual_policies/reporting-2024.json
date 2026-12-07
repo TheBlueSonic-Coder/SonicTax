@@ -68,6 +68,11 @@
         "F2 C",
         "Treaty-limited withholding",
         "up"
+      ],
+      "taxed_uk_interest": [
+        "TR3 1",
+        "Taxed UK interest (after tax)",
+        "down"
       ]
     },
     "country_codes": {
@@ -164,7 +169,10 @@
       "CG4",
       "October rate-change adjustment",
       "down"
-    ]
+    ],
+    "capital_section_pages": {
+      "unlisted_shares_and_securities": "CG3"
+    }
   },
   "references": [
     "https://assets.publishing.service.gov.uk/media/69c14eb7bb0dfe55b83e4bac/SA100-2025.pdf",

@@ -119,6 +119,17 @@
 .pilot-download-grid .sonic-button { min-width: 0; min-height: 48px; white-space: normal; }
 .pilot-download-disclaimer { border-top: 1px solid var(--sonic-border); margin-block-start: 4px; padding-block-start: 12px; gap: 4px; }
 .pilot-result { padding: 16px; gap: 6px; }
+.pilot-result-note-trigger.q-btn {
+  min-block-size: 28px;
+  padding: 1px 3px;
+  font-weight: inherit;
+  text-align: start;
+}
+.pilot-result-note-trigger.q-btn .q-icon { font-size: 1rem; }
+.pilot-result-note-trigger.q-btn:focus-visible { outline: 2px solid var(--sonic-focus); outline-offset: 2px; }
+.pilot-result-note-tooltip { max-width: min(24rem, calc(100vw - 24px)); }
+.pilot-result-note-tooltip ul { margin: 0; padding-inline-start: 1.2rem; list-style: disc; }
+.pilot-result-note-tooltip li + li { margin-block-start: 4px; }
 .pilot-share-figures {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
   width: 100%; padding-block-end: 8px; margin-block-end: 2px;

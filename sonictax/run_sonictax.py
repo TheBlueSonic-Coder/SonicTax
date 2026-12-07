@@ -73,7 +73,6 @@ def serve(directory, port):
     try:
         ui.run(make_page(service), host='127.0.0.1', port=port,
                title='SonicTax · UK Investment Tax Calculator', show=False,
-               favicon=Path(__file__).resolve().parent / 'sonictax_static' / 'img' / 'favicon.ico',
                reload=False, on_air=False, tailwind=False, prod_js=True,
                language='en-GB', fastapi_docs=False, endpoint_documentation='none',
                reconnect_timeout=20.0, show_welcome_message=False)

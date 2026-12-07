@@ -7,12 +7,14 @@ from datetime import date
 from decimal import Context, Decimal, ROUND_HALF_UP, localcontext
 from functools import partial
 from secrets import token_urlsafe
+from textwrap import shorten
 
 from fastapi import HTTPException
 from fastapi.responses import Response
 from nicegui import app, run, ui
 
 from application_review import affected_rows, issue_family
+from cgt_db.income_reporting import TAXABLE_DIVIDEND, TAXABLE_FUND_INTEREST, UK_REIT_PID
 from fund_notices import corporate_review_explanation, review_wording
 from nicegui_investor_setup import input_text, rows_table
 from results_review import (ReviewTarget, actionable_review_items, review_panel_items,
@@ -29,6 +31,24 @@ _COVERAGE_TITLES = {
     'statement_coverage_waiting': 'Awaiting statements for annual figures',
     'observed_period': 'In-progress income coverage',
 }
+_AUTOMATIC_TREATMENT_TITLES = {
+    'etf_assumption': 'Offshore ETF disposals treated as non-reporting',
+    'fund_payment_assumption': 'Full-gross income treatment for fund payments',
+}
+_NOTE_SUMMARIES = {
+    'etf_assumption': 'Some offshore ETF disposals use the non-reporting assumption. The fund status has not been independently verified.',
+    'fund_payment_assumption': 'Some fund payments are counted in full under the automatic policy. For offshore funds, the 60% qualifying investments test remains unverified.',
+    'income_prior_period': 'Withholding adjustments for earlier tax years are included in those years’ figures.',
+    'treasury_bill_acquisition_date': 'The trade and settlement dates give the same taxable profit on the affected Treasury bills.',
+    'historical_pool_pending': 'Earlier holdings remain under review. They had no affected disposals or corporate actions in this period.',
+    'option_initial_history': 'The completeness of the starting option history has not been independently verified.',
+    'option_unresolved_expiry': 'Some expired options still show a remaining balance in the broker records.',
+}
+_FUND_PAYMENT_CARDS = {
+    TAXABLE_DIVIDEND: 'Dividends', TAXABLE_FUND_INTEREST: 'Interest', UK_REIT_PID: 'UK property income (gross)',
+}
+_REPORTING_CARDS = ('Dividends', 'Foreign tax withheld', 'UK property income (gross)', 'UK property income tax')
+_INCOME_CARDS = (*_REPORTING_CARDS, 'Interest', 'Treasury bill DDS profit')
 _CALCULATION_EVIDENCE_PREVIEW_CHARS = 12_000
 
 
@@ -44,12 +64,73 @@ def _title_and_message(issue):
     _, title, message = review_wording(issue)
     if issue.code == 'ipo_execution_review':
         title = 'Confirm the IPO purchase'
-    if issue.code == 'treasury_bill_acquisition_date':
-        title = 'Treasury bill calculated with a qualification'
     return _COVERAGE_TITLES.get(issue.code, title), message
 
 
-def _disclosure(title, draw, *, marker=None, opened=False, panel_classes='pilot-full pilot-review-records'):
+def result_card_notes(result, totals):
+    """Project existing calculation notes onto the Results cards that use them."""
+    notes = {}
+    labels = dict(CATEGORIES)
+    income = result.investment_income.result
+    payment_cards = {}
+    if income is not None and result.investment_income.qualifications:
+        included = {conversion.source for conversion in income.conversions} - set(income.reporting_exclusions)
+        payment_cards = {decision.source: _FUND_PAYMENT_CARDS[decision.category]
+                         for decision in income.reporting_decisions
+                         if decision.source in included and decision.category in _FUND_PAYMENT_CARDS}
+
+    for category, issue, qualified in review_panel_items(result):
+        if not qualified:
+            continue
+        if category != 'investment_income':
+            cards = (labels[category],)
+        elif issue.code == 'fund_payment_assumption':
+            cards = {payment_cards[ref] for ref in issue.source_refs if ref in payment_cards}
+        elif issue.code == 'income_prior_period':
+            cards = ('Foreign tax withheld',)
+        elif issue.code == 'treasury_bill_acquisition_date':
+            cards = ('Treasury bill DDS profit',)
+        elif issue.code in ('observed_period', 'statement_coverage_waiting'):
+            cards = _INCOME_CARDS
+        else:
+            continue
+        observed = result.observed_through if issue.code == 'observed_period' else None
+        if observed:
+            summary = (f'Income received through {observed.day} {observed:%B %Y}. '
+                       'Later statements will extend these figures.')
+        else:
+            summary = _NOTE_SUMMARIES.get(issue.code) or shorten(issue.message, width=180, placeholder='…')
+        for card in cards:
+            notes.setdefault(card, []).append(summary)
+    if income is not None and income.reporting_totals is None and income.reporting_exclusions:
+        for card, amount, status in totals:
+            if card in _REPORTING_CARDS and amount is not None and status == 'qualified':
+                notes.setdefault(card, []).append('This subtotal uses the available records. Other income or tax records are still under review.')
+    return {card: tuple(dict.fromkeys(summaries)) for card, summaries in notes.items()}
+
+
+def result_card_status(label, status, notes=()):
+    if not notes:
+        ui.label(status).classes('pilot-caption').mark('result-card-status')
+        return
+    control = ui.button(status, color=None).props('flat dense no-caps no-ripple icon-right=info_outline').classes(
+        'pilot-caption pilot-result-note-trigger').mark('result-card-status', 'result-notes-trigger')
+    control.props['aria-label'] = f'{label} · {status}'
+    with ui.tooltip().props(f'target="#{control.html_id}"').classes('pilot-result-note-tooltip').mark('result-card-tooltip') as tooltip:
+        if len(notes) == 1:
+            ui.label(notes[0])
+        else:
+            with ui.element('ul'):
+                for note in notes:
+                    with ui.element('li'):
+                        ui.label(note)
+    # Quasar handles hover, focus and Escape. A click also opens the same tooltip on touchscreens.
+    control.on('click', js_handler=f'() => {{ getHtmlElement({control.id}).focus({{preventScroll: true}}); '
+                                   f'runMethod({tooltip.id}, "show", []); }}')
+
+
+def _disclosure(title, draw, *, marker=None, opened=False, dense=False,
+                panel_classes='pilot-full pilot-review-records'):
     loaded = False
 
     def reveal(event=None):
@@ -63,6 +144,8 @@ def _disclosure(title, draw, *, marker=None, opened=False, panel_classes='pilot-
         content = ui.column().classes('pilot-full')
     if marker:
         panel.mark(marker)
+    if dense:
+        panel.props('dense')
     if opened:
         reveal()
 
@@ -78,7 +161,7 @@ def _requirement_details(items):
         grouped.setdefault((issue, qualified), []).append(item)
     if grouped:
         rows_table([
-            {'Category': _categories(group), 'Status': 'Qualification' if qualified else 'Requirement',
+            {'Category': _categories(group), 'Status': 'Calculation note' if qualified else 'Review item',
              'Explanation': issue.message, 'Account': getattr(issue, 'account_id', None) or '',
              'Broker references': ', '.join(_reference(ref) for ref in issue.source_refs)}
             for (issue, qualified), group in grouped.items()
@@ -237,13 +320,96 @@ def _review_card(items, links, state, open_review):
                     marker='review-card-evidence')
 
 
+def _qualification_disclosure(items, links, state, open_review):
+    _, issue, _ = items[0]
+    title, _ = _title_and_message(issue)
+    if issue.code in _AUTOMATIC_TREATMENT_TITLES:
+        title = _AUTOMATIC_TREATMENT_TITLES[issue.code]
+    elif issue.code == 'treasury_bill_acquisition_date':
+        title = 'Treasury bill profit is the same on either date'
+    elif issue.code not in _COVERAGE_TITLES and issue_family(issue.code, issue.message)[0] == 'evidence':
+        title = {
+            'unsupported_instrument': 'Instruments outside the calculation',
+            'reporting_policy': 'Tax reporting policy note',
+        }.get(issue.code, f'{_categories(items)} calculation note')
+
+    def details():
+        ui.label(_categories(items)).classes('pilot-caption')
+        for explanation in dict.fromkeys(_title_and_message(related)[1] for _, related, _ in items):
+            ui.label(explanation)
+        for target in links:
+            _review_button(target, items, open_review)
+        if any(related.source_refs or related.account_id for _, related, _ in items):
+            _disclosure('Supporting evidence', partial(_requirement_evidence, items, state.review_evidence,
+                        income=state.result.investment_income.result), marker='review-card-evidence', dense=True)
+
+    _disclosure(title, details, marker='review-qualification', dense=True)
+
+
+def _withholding_adjustment_rows(income, issues):
+    if income is None:
+        return []
+    issue_sources = {frozenset(issue.source_refs) for issue in issues}
+    events = {event.source: event for event in income.ledger.events}
+    rows = []
+    for attribution in income.prior_period_attributions:
+        refs = frozenset(attribution['sources'])
+        if refs not in issue_sources or not refs or not refs <= events.keys():
+            continue
+        records = [events[ref] for ref in refs]
+        currency = attribution['group'][3]
+        if not currency or any(record.currency != currency for record in records):
+            continue
+        symbols = sorted({record.broker_symbol for record in records if record.broker_symbol})
+        with localcontext(Context(prec=200)):
+            amount = sum((record.amount for record in records), Decimal(0))
+        rows.append({'Investment': ', '.join(symbols) or 'Unidentified investment',
+                     'Net broker adjustment': f'{currency} {amount:+,f}' if amount else f'{currency} 0',
+                     'Attributed tax year': attribution['uk_period'], 'Broker records': len(refs)})
+    return sorted(rows, key=lambda row: (row['Investment'], row['Attributed tax year']))
+
+
+def _earlier_year_withholding(items, evidence, income):
+    issues = {issue for _, issue, _ in items}
+    group_count = len(issues)
+    record_count = len({ref for issue in issues for ref in issue.source_refs})
+    groups = f'{group_count} adjustment {"group" if group_count == 1 else "groups"}'
+    records = f'{record_count} broker {"record" if record_count == 1 else "records"}'
+
+    def details():
+        ui.label('SonicTax applied these adjustments to the original UK tax years and excluded them from this year’s figures. '
+                 'Any foreign tax credit claimed for an earlier year is reviewed separately.')
+        rows = _withholding_adjustment_rows(income, issues)
+        if rows:
+            rows_table(rows, right_aligned=('Net broker adjustment', 'Broker records'), pagination=10).mark(
+                'earlier-year-withholding-summary')
+        if len(rows) < group_count:
+            ui.label('Some adjustment groups only have supporting evidence available.').classes('pilot-caption')
+        _disclosure(f'Supporting evidence · {records}', partial(_requirement_evidence, items, evidence, income=income),
+                    marker='earlier-year-withholding-evidence', dense=True)
+
+    _disclosure(f'Withholding attributed to earlier years · {groups} · {records}', details,
+                marker='earlier-year-withholding', dense=True)
+
+
+def _pending_capital_event(event, open_review):
+    def details():
+        ui.label(f'Effective date · {event.effective_date:%d %B %Y}')
+        ui.label(f'Statements required through {event.required_through:%d %B %Y}')
+        ui.label('This saved event is not yet included in the displayed figures.')
+        button(event.target.label, partial(open_review, ('shares', event), event.target)).mark(
+            'view-pending-capital-event')
+
+    _disclosure(f'{event.investment} · {event.event_type}', details, marker='pending-capital-event', dense=True)
+
+
 def review_requirements(state, open_review, on_expand, navigate):
     result, evidence = state.result, state.review_evidence
     pending = evidence.pending_capital_events if evidence and state.result_is_current else ()
     items = tuple(review_panel_items(result))
     income = result.investment_income.result
+    actions = actionable_review_items(items)
     if state.result_is_current:
-        actions = actionable_review_items(items)
         fund_sales = {issue for name, issue in actions if name == 'shares' and issue.code == 'share_eri_basis'}
         other = {issue for _, issue in actions if issue not in fund_sales}
         cash_actions = {
@@ -263,13 +429,13 @@ def review_requirements(state, open_review, on_expand, navigate):
                             'results-review-fund-sales')
                 if other:
                     qualifier = 'other ' if fund_sales else ''
-                    noun = 'requirement' if other_count == 1 else 'requirements'
+                    noun = 'item' if other_count == 1 else 'items'
                     with ui.row().classes('items-center'):
                         ui.label(f'{other_count} {qualifier}{noun} to review.').classes('pilot-strong')
-                        button('Review requirements', partial(navigate, 'results', 'requirements')).mark(
+                        button('Open review items', partial(navigate, 'results', 'requirements')).mark(
                             'results-review-requirements')
 
-    title = 'Requirements & qualifications'
+    title = 'Calculation notes & review items'
     if pending:
         title += f' · {len(pending)} saved {"event" if len(pending) == 1 else "events"} awaiting statements'
     with ui.expansion(title, value=state.review_expanded,
@@ -279,32 +445,46 @@ def review_requirements(state, open_review, on_expand, navigate):
         if state.result_is_current and evidence is None:
             requirements = {issue for _, issue, qualified in items if not qualified}
             qualifications = {issue for _, issue, qualified in items if qualified}
-            ui.label(f'{len(requirements)} requirements · {len(qualifications)} qualifications').mark('calculated-review-counts')
-            ui.label(state.review_error or 'Preparing review actions…').props('role=status')
+            ui.label(f'{len(requirements)} review items · {len(qualifications)} calculation notes').mark('calculated-review-counts')
+            ui.label(state.review_error or 'Preparing calculation notes and review items…').props('role=status')
             return
         automatic = tuple(item for item in evidence.conflicts if item.automatic_version is not None) if (
             evidence and state.result_is_current) else ()
-        selection = ui.select({'': 'All categories', **dict(CATEGORIES)}, value=state.review_category or '',
-                              label='Filter by category', on_change=lambda: show_questions.refresh()).props(
-                                  'outlined dense').classes('pilot-review-filter').mark('review-category-filter')
+
+        action_set = set(actions)
+        action_categories = {name for name, _ in actions}
+        earlier = [item for item in items if item[2] and item[1].code == 'income_prior_period']
+        treatments = [item for item in items if item[2] and item[1].code in _AUTOMATIC_TREATMENT_TITLES]
+        other_qualifications = [item for item in items if item not in earlier and item not in treatments
+                                and item[:2] not in action_set]
+        errors = [(label, getattr(result, name).technical_error) for name, label in CATEGORIES
+                  if getattr(result, name).technical_error]
+        if not actions and state.result_is_current and not errors:
+            ui.label('No outstanding investor actions.').classes('pilot-strong').mark('no-outstanding-review-actions')
+        selection = None
+        if actions:
+            ui.label('Outstanding investor actions').classes('pilot-strong').mark('outstanding-review-actions')
+            if len(action_categories) > 1:
+                categories = {name: label for name, label in CATEGORIES if name in action_categories}
+                selection = ui.select({'': 'All categories', **categories},
+                                      value=state.review_category if state.review_category in categories else '',
+                                      label='Filter outstanding actions',
+                                      on_change=lambda: show_questions.refresh()).props('outlined dense').classes(
+                                          'pilot-review-filter').mark('review-category-filter')
 
         @ui.refreshable
         def show_questions():
-            state.review_category = selection.value or None
-            visible = [item for item in items if not selection.value or item[0] == selection.value]
-            pending_here = pending if selection.value in ('', 'shares') else ()
-            transfers = [item for item in visible if item[1].code == 'securities_transfer_history' and not item[2]]
-            earlier = [item for item in visible if item[1].code == 'income_prior_period' and item[2]]
-            actions = [item for item in visible if not item[2] and item not in transfers]
-            qualifications = [item for item in visible if item[2] and item not in earlier]
-            errors = [(name, getattr(result, name).technical_error) for name, _ in CATEGORIES
-                      if (not selection.value or name == selection.value) and getattr(result, name).technical_error]
+            selected = selection.value if selection else ''
+            state.review_category = selected or None
+            visible_actions = [item for item in items if item[:2] in action_set and (not selected or item[0] == selected)]
+            transfers = [item for item in visible_actions if item[1].code == 'securities_transfer_history']
+            fund_sales = [item for item in visible_actions if item[1].code == 'share_eri_basis']
             questions = evidence.questions if evidence and state.result_is_current else {}
             from partial_tax_summary import acknowledged_events
             acknowledged = acknowledged_events(state.service.directory, result) if state.result_is_current else ()
             seen_corporate = set()
 
-            def show_groups(entries):
+            def show_groups(entries, *, informational=False):
                 for grouped, targets in _review_groups(entries, questions):
                     links = []
                     for target in targets:
@@ -313,50 +493,49 @@ def review_requirements(state, open_review, on_expand, navigate):
                                 continue
                             seen_corporate.add(target.token)
                         links.append(target)
-                    _review_card(grouped, links, state, open_review)
+                    if informational:
+                        _qualification_disclosure(grouped, links, state, open_review)
+                    else:
+                        _review_card(grouped, links, state, open_review)
 
-            if actions or transfers:
-                ui.label('Outstanding investor actions').classes('pilot-strong').mark('outstanding-review-actions')
-                fund_sales = [item for item in actions if item[1].code == 'share_eri_basis']
-                if fund_sales:
-                    ui.label('Excess reportable income').classes('pilot-strong').mark('review-fund-sales-heading')
-                    show_groups(fund_sales)
-                if transfers:
-                    _transfer_reviews(transfers, state, questions, open_review)
-                show_groups(item for item in actions if item[1].code != 'share_eri_basis')
+            if fund_sales:
+                ui.label('Excess reportable income').classes('pilot-strong').mark('review-fund-sales-heading')
+                show_groups(fund_sales)
+            if transfers:
+                _transfer_reviews(transfers, state, questions, open_review)
+            show_groups(item for item in visible_actions if item not in fund_sales and item not in transfers)
 
-            automatic_here = automatic if not selection.value else ()
-            if earlier or qualifications or pending_here or automatic_here:
-                ui.label('For information only').classes('pilot-strong').mark('review-information')
-                if earlier:
-                    count = len({issue for _, issue, _ in earlier})
-                    _disclosure(f'Withholding attributed to earlier years ({count})',
-                                partial(_requirement_evidence, earlier, evidence, income=income),
-                                marker='earlier-year-withholding')
-                if pending_here:
-                    ui.label('Saved capital events awaiting statements').classes('pilot-strong')
-                    for event in pending_here:
-                        with ui.column().classes('pilot-panel pilot-full pilot-review-question').mark('pending-capital-event'):
-                            ui.label(f'{event.investment} · {event.event_type}').classes('pilot-strong')
-                            ui.label(f'Effective date · {event.effective_date:%d %B %Y}')
-                            ui.label(f'Statements required through {event.required_through:%d %B %Y}')
-                            ui.label('This saved event is not yet included in the displayed figures.')
-                            button(event.target.label, partial(open_review, ('shares', event), event.target)).mark(
-                                'view-pending-capital-event')
-                if automatic_here:
-                    with ui.expansion('Automatically resolved broker differences').mark('automatic-results-conflicts'):
-                        for item in automatic_here:
-                            label = ' · '.join(part for part in (item.label, item.date) if part)
-                            button('View comparison · ' + label, partial(open_review, None,
-                                ReviewTarget('View comparison', 'source_answer', item.target)))
-                show_groups(qualifications)
+            if treatments:
+                with ui.column().classes('pilot-full gap-1'):
+                    ui.label('Automatic tax treatments').classes('pilot-strong')
+                    show_groups(treatments, informational=True)
+            if earlier or automatic:
+                with ui.column().classes('pilot-full gap-1'):
+                    ui.label('Automatic broker adjustments').classes('pilot-strong')
+                    if earlier:
+                        _earlier_year_withholding(earlier, evidence, income)
+                    if automatic:
+                        def comparisons():
+                            for item in automatic:
+                                label = ' · '.join(part for part in (item.label, item.date) if part)
+                                button('View comparison · ' + label, partial(open_review, None,
+                                    ReviewTarget('View comparison', 'source_answer', item.target)))
+
+                        count = len(automatic)
+                        _disclosure(f'Automatically resolved broker differences · {count} '
+                                    f'{"record" if count == 1 else "records"}', comparisons,
+                                    marker='automatic-results-conflicts', dense=True)
+            if pending or other_qualifications:
+                with ui.column().classes('pilot-full gap-1'):
+                    ui.label('Statement coverage and other notes').classes('pilot-strong')
+                    for event in pending:
+                        _pending_capital_event(event, open_review)
+                    show_groups(other_qualifications, informational=True)
             if errors:
                 with ui.expansion('Calculation errors').classes('pilot-full'):
-                    for name, error in errors:
-                        ui.label(dict(CATEGORIES)[name]).classes('pilot-strong')
+                    for label, error in errors:
+                        ui.label(label).classes('pilot-strong')
                         ui.label(error).classes('pilot-error')
-            if not visible and not pending_here and not automatic_here and not errors:
-                ui.label('No requirements or qualifications for the selected categories.')
 
         show_questions()
 

@@ -5,12 +5,15 @@
 
 from copy import deepcopy
 from functools import partial
+import re
 
 from nicegui import ui
 
+from annual_policy_resolution import resolve_annual_policies
 from annual_policy_store import (COMPONENTS, MAX_UPLOAD_BYTES, apply_policy, copy_policy, export_definition,
-    parse_definition, read_store, restore_previous, selected_definition)
+    parse_definition, read_store, restore_previous, restore_reviewed, selected_definition)
 from cgt_matching.annual_policy_data import bundled_years, sa108_edition
+from cgt_matching.sa108_reporting import SA108_CATEGORIES
 from cgt_db.repository import StaleRevision
 from nicegui_investor_setup import rows_table
 from sonictax_components import button
@@ -83,6 +86,8 @@ def _fields(values):
         for index, field in enumerate(('Box', 'Caption', 'Rounding')):
             yield 'Income reporting', ('entries', key, index), f'{_label(key)} · {field}', row[index]
     yield 'Capital gains', ('capital_page',), _label('capital_page'), values['capital_page']
+    for category, page in values.get('capital_section_pages', {}).items():
+        yield 'Capital gains', ('capital_section_pages', category), f'{_label(category)} page override', page
     for key, row in values['capital_fields'].items():
         for index, field in enumerate(('Caption', 'Rounding')):
             yield 'Capital gains', ('capital_fields', key, index), f'{_label(key)} · {field}', row[index]
@@ -108,6 +113,8 @@ def _editor(document):
     values = deepcopy(document['values'])
     reporting = document['component'] == 'reporting'
     if reporting:
+        pages = values.get('capital_section_pages', {})
+        values['capital_section_pages'] = {category: pages.get(category, '') for category in SA108_CATEGORIES}
         if values['entries'].get('foreign_lending') is None:
             values['entries']['foreign_lending'] = ['', '', 'down']
         ui.label('Leave the foreign securities-lending box and caption blank when the form has no verified destination.').classes('pilot-caption')
@@ -151,6 +158,10 @@ def _editor(document):
                     'cgt_change', 'rate_change_review_from', 'rate_change_adjustment_box', 'fig_claim_box'):
                 target[path[-1]] = None
         if reporting:
+            updated['capital_section_pages'] = {category: page for category, page in
+                                                updated['capital_section_pages'].items() if page}
+            if not updated['capital_section_pages'] and 'capital_section_pages' not in document['values']:
+                del updated['capital_section_pages']
             if updated['pid_includes_reviewed_lending']:
                 del updated['entries']['foreign_lending']
             elif updated['entries']['foreign_lending'][:2] == ['', '']:
@@ -184,25 +195,30 @@ def _selected_policy(folder, store, year, component):
         return None, str(error)
 
 
-def tax_year_policies(state, use_year):
+def tax_year_policies(state, use_year, *, show_policy_management):
     folder = state.service.directory
     generation = state.generation
     year = state.year
     component = 'reporting' if state.token == 'annual-reporting-policy' else 'liability'
-    store = candidate = None
+    store = candidate = policies = None
     busy = False
     message = ''
 
+    def load_snapshot():
+        snapshot = read_store(folder)
+        return snapshot, resolve_annual_policies(folder, state.year, store=snapshot)
+
     async def load():
-        nonlocal store, message
+        nonlocal store, policies, message
         try:
-            store = await state.worker(read_store, folder)
+            store, policies = await state.worker(load_snapshot)
         except (ValueError, OSError) as error:
-            store = None
+            store = policies = None
             message = str(error)
         if state.generation == generation:
             summary.refresh()
-            render.refresh()
+            if show_policy_management:
+                render.refresh()
 
     async def save(expected, action, *args, feedback, success):
         nonlocal store, candidate, busy, message
@@ -224,8 +240,7 @@ def tax_year_policies(state, use_year):
         candidate = None
         message = success
         if state.generation == generation:
-            summary.refresh()
-            render.refresh()
+            await load()
 
     def choose(new_year, kind):
         nonlocal year, component, candidate, message
@@ -245,19 +260,50 @@ def tax_year_policies(state, use_year):
 
     @ui.refreshable
     def summary():
+        if policies is None:
+            ui.label(message or 'Checking annual policies…').classes('pilot-caption')
+            return
         for part, label in (('liability', 'Liability policy'), ('reporting', 'Reporting policy')):
-            if store is None:
-                status, error = ('Unavailable' if message else 'Checking…'), ''
-            else:
-                document, error = _selected_policy(folder, store, state.year, part)
-                status = 'Unavailable' if error else 'Active' if document is not None else 'Missing'
+            status = getattr(policies, part + '_status')
             with ui.row().classes('pilot-full items-center justify-between'):
                 ui.label(label)
-                ui.label(status).classes('pilot-notice' if status == 'Active' else 'pilot-strong').mark(f'policy-summary-{part}')
-            if error:
-                ui.label(f'{label} could not be read. {error}').classes('pilot-caption')
-        if store is None and message:
-            ui.label(f'Tax-year policies could not be read. {message}').classes('pilot-caption')
+                ui.label(status.label).classes('pilot-strong').mark(f'policy-summary-{part}')
+            if status.detail:
+                ui.label(status.detail).classes('pilot-caption')
+            if status.local_entry is not None:
+                recovery(part, status.local_entry)
+        if policies.liability is not None:
+            values = policies.liability.values
+            with ui.expansion('Rates and allowances').classes('pilot-full'):
+                rows_table([{'Item': name, 'Value': value} for name, value in (
+                    ('Personal Allowance', f'£{values.personal_allowance:,.0f}'),
+                    ('Income Tax rates', ' / '.join(f'{rate:.2%}' for rate in values.income_rates)),
+                    ('Dividend allowance', f'£{values.dividend_allowance:,.0f}'),
+                    ('Dividend tax rates', ' / '.join(f'{rate:.2%}' for rate in values.dividend_rates)),
+                    ('CGT annual exempt amount', f'£{values.annual_exemption:,.0f}'),
+                )]).mark('policy-reviewed-rates')
+        if message and not show_policy_management:
+            ui.label(message).props('role=status').mark('policy-status')
+
+    def recovery(part, entry):
+        target, expected = state.year, store.version
+        bundled = target in bundled_years(part)
+        title = f'Restore reviewed {part} policy' if bundled else f'Stop using local {part} policy'
+        success = 'Reviewed policy restored.' if bundled else 'Local policy deactivated.'
+        with ui.dialog() as dialog, ui.card():
+            ui.label(f'{title} for {_year_label(target)}?').classes('pilot-strong')
+            ui.label('The current local policy will be kept as the previous selection.').classes('pilot-caption')
+            feedback = ui.label().classes('pilot-error').props('role=alert')
+
+            async def confirm():
+                await save(expected, restore_reviewed, target, part, entry, feedback=feedback, success=success)
+                if message == success:
+                    dialog.close()
+
+            with ui.row():
+                button('Cancel', dialog.close)
+                button('Confirm', confirm, primary=True).mark(f'policy-confirm-{part}')
+        button(title, dialog.open).mark(f'policy-recover-{part}')
 
     @ui.refreshable
     def render():
@@ -270,7 +316,8 @@ def tax_year_policies(state, use_year):
             return
         expected, target, kind = store.version, year, component
         years = {target, state.year, *(start for part in COMPONENTS for start in bundled_years(part))}
-        years.update(int(key.rsplit('-', 1)[1]) for key in store.selections)
+        years.update(int(key.rsplit('-', 1)[1]) for key in store.selections
+                     if re.fullmatch(r'(?:liability|reporting)-[0-9]{4}', key))
         with ui.row().classes('items-center gap-3'):
             ui.select({start: _year_label(start) for start in sorted(years, reverse=True)},
                       label='Tax year', value=target, new_value_mode='add-unique',
@@ -382,8 +429,9 @@ def tax_year_policies(state, use_year):
         ui.label('Tax-year policies').classes('pilot-strong')
         with ui.element('div').classes('pilot-full').props('aria-live=polite'):
             summary()
-        ui.separator().classes('pilot-full')
-        with ui.expansion('Manage policies', value=state.token in ('annual-policies', 'annual-reporting-policy')).classes(
-                'pilot-full').mark('annual-policy-settings'):
-            render()
+        if show_policy_management:
+            ui.separator().classes('pilot-full')
+            with ui.expansion('Manage policies', value=state.token in ('annual-policies', 'annual-reporting-policy')).classes(
+                    'pilot-full').mark('annual-policy-settings'):
+                render()
         ui.timer(0, load, once=True)

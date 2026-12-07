@@ -2,7 +2,7 @@
 
 [![Website](https://img.shields.io/badge/Website-SonicTax-orange)](https://sonictax.bluesonichd.co.uk)
 
-**v0.1.2** · [Release notes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
+**v0.1.3** · [Release notes](CHANGELOG.md) · [GPL-3.0-only](LICENSE)
 
 SonicTax is a local UK investment tax calculator for individual investors using Interactive Brokers (IBKR). Import Activity Flex XML, review any missing or ambiguous evidence, and prepare investment income and capital gains workings for Self Assessment.
 
@@ -15,7 +15,7 @@ Contributors are welcome! if you find a bug, have features / ideas, please open 
 
 ## Quick Start — Windows
 
-1. [**Download SonicTax v0.1.2 (ZIP)**](https://github.com/TheBlueSonic-Coder/SonicTax/releases/download/v0.1.2/SonicTax-v0.1.2.zip) and select **Extract All**.
+1. [**Download SonicTax v0.1.3 (ZIP)**](https://github.com/TheBlueSonic-Coder/SonicTax/releases/download/v0.1.3/SonicTax-v0.1.3.zip) and select **Extract All**.
 2. Install [Python 3.14 (64-bit)](https://www.python.org/downloads/windows/) if needed.
 3. Double-click **Install SonicTax.cmd**.
 4. Double-click **Start Demo.cmd** to explore SonicTax with fictional data, or **Start SonicTax.cmd** to use your own investor store.

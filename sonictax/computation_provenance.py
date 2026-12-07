@@ -57,6 +57,8 @@ def computation_reference(snapshot, personal_raw, policies, report):
         'scoped_annual_projection': bool(report.get('scoped_partial')),
         'tax_basis_estimate': bool(report.get('tax_basis_needs_review')),
     }
+    if policies.qualifications:
+        binding['policy_qualifications'] = policies.qualifications
     return 'STC1-' + _digest('SonicTax computation v1', binding)[:32].upper()
 
 

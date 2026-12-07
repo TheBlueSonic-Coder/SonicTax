@@ -79,19 +79,26 @@ def resolve_liability(directory, year):
     """Resolve a bundled policy or its existing version 1 override."""
     built_in = liability_policy(year)
     verify_bundled_resource('liability', year)
-    match = _read_legacy_override(Path(directory) / FILE_NAME, year) if directory is not None else None
-    if match is not None:
-        policy, source = match
-        if policy.cgt_change != built_in.cgt_change:
+    override = legacy_liability_override(directory, year)
+    if override is not None:
+        if override.values.cgt_change != built_in.cgt_change:
             raise ValueError('Configured CGT change structure is not supported for this year')
-        legacy = LegacyLiabilityBinding('user-configured', source, policy.references)
-        return ResolvedLiability(replace(policy, references=()), legacy)
+        return override
     try:
         references = tuple(bundled_document('liability', year).get('references', ()))
     except KeyError:
         references = built_in.references
     legacy = LegacyLiabilityBinding('built-in', _BUILTIN_PROVENANCE, references)
     return ResolvedLiability(built_in, legacy, bundled=True)
+
+
+def legacy_liability_override(directory, year):
+    match = _read_legacy_override(Path(directory) / FILE_NAME, year) if directory is not None else None
+    if match is None:
+        return None
+    policy, source = match
+    legacy = LegacyLiabilityBinding('user-configured', source, policy.references)
+    return ResolvedLiability(replace(policy, references=()), legacy)
 
 
 def resolve_policy(directory, year):

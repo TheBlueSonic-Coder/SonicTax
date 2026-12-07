@@ -6,6 +6,8 @@ from decimal import Context, Decimal, ROUND_DOWN, ROUND_UP, localcontext
 from dataclasses import asdict, replace
 from datetime import date, timedelta
 
+from cgt_db.annual_liability import gross_taxed_uk_interest, outside_uk_interest
+from cgt_db.pension_relief import PENSION_AMOUNT, RELEVANT_EARNINGS
 from cgt_db.interest import ORDINARY_INTEREST, SECURITIES_LENDING_INTEREST
 from cgt_db.income_reporting import TAXABLE_FUND_INTEREST
 from cgt_db.interest_classification import load_reviewed_interest_classifications
@@ -20,6 +22,41 @@ from application_presenter import exact_sum, money
 from cgt_matching.reporting_precision import REPORTING_TOLERANCE
 from cgt_matching.annual_return_policy import validate_sa108_references
 from cgt_matching.annual_return_policy import CAPITAL_FIELDS, resolve_return_policy
+
+GIFT_AID_NOTE = ('Your Gift Aid donations require sufficient qualifying UK Income Tax or Capital Gains Tax '
+                 'to cover the tax reclaimed by charities. An additional tax charge applies where this '
+                 'requirement is not met.')
+
+
+def gift_aid_rows(liability):
+    """The same Gift Aid figures for Export and its reports."""
+    gift = liability.get('gift_aid')
+    if gift is None:
+        return ()
+    rows = (
+        ('Actual Gift Aid donations', gift['actual_donations_gbp']),
+        ('Grossed-up Gift Aid donations', gift['gross_donations_gbp']),
+        ('Tax treated as deducted (SA110 whole pounds)', gift['tax_treated_as_deducted_gbp']),
+        ('Qualifying Income Tax cover', gift['qualifying_income_tax_gbp']),
+        ('Qualifying CGT cover', gift['qualifying_cgt_gbp']),
+        ('Additional Gift Aid tax charge', gift['additional_charge_gbp']),
+    )
+    if gift['ftcr_restriction_gbp']:
+        rows += (('Foreign Tax Credit Relief restricted by Gift Aid', gift['ftcr_restriction_gbp']),)
+    return rows
+
+
+def pension_relief_rows(liability):
+    """Use the accepted liability assessment in Export and its PDF."""
+    pension = liability.get('pension_relief')
+    if pension is None:
+        return ()
+    rows = (('Actual member payments', pension['actual_paid_gbp']),
+            ('Basic-rate relief from the provider', pension['provider_relief_gbp']),
+            ('Gross relief-at-source contribution', pension['gross_gbp']))
+    if pension['relevant_earnings_gbp'] is not None:
+        rows += ((f"Pension eligibility using {pension['earnings_source']}", pension['relevant_earnings_gbp']),)
+    return rows
 
 ZERO = Decimal(0)
 ONE = Decimal(1)
@@ -140,7 +177,8 @@ def _capital_section(result, name, notes, year, mapping, *, independent_shares=F
     policy = mapping.capital
     shares = name != 'options'
     unlisted = name == 'unlisted shares'
-    section = policy.section(UNLISTED_SHARES if unlisted else LISTED_SHARES if shares else 'other_property_assets_and_gains')
+    category = UNLISTED_SHARES if unlisted else LISTED_SHARES if shares else 'other_property_assets_and_gains'
+    section = policy.section(category)
     aggregate_shares = aggregate_unlisted_shares if unlisted else aggregate_listed_shares
     values = None
     categories = ('shares',) if shares else ('purchased_options', 'written_options')
@@ -190,7 +228,7 @@ def _capital_section(result, name, notes, year, mapping, *, independent_shares=F
     for box, field in zip(boxes, CAPITAL_FIELDS):
         label, rounding = mapping.capital_fields[field]
         exact = Decimal(getattr(values, field)) if values is not None else None
-        rows.append(entry(f'{mapping.capital_page} {box}', label, exact, rounding))
+        rows.append(entry(f'{mapping.page_for(category)} {box}', label, exact, rounding))
         if unlisted:
             rows[-1]['sa108_category'] = UNLISTED_SHARES
     return rows
@@ -269,13 +307,20 @@ def personal_calculation_inputs(personal):
         gross=p.get('gross_taxable_income_gbp')
         parts=[p.get(k) for k in ('employment_income_gbp','other_taxable_income_gbp','pensions_and_state_benefits_gbp')]
         if gross is None and all(v is not None for v in parts):gross=_sum(parts)
+    previous, untaxed, taxed = outside_uk_interest(p)
+    interest = (('Previously saved UK interest (unclassified)', previous),) if previous is not None else (
+        ('Untaxed UK interest outside imported records', untaxed), ('Taxed UK interest received after tax', taxed))
     rows=(('Gross taxable income (employment, pensions and other ordinary income)',gross),
         ('Tax deducted outside imported records',p.get('paye_tax_deducted_gbp')),
         ('UK dividends outside imported records',p.get('other_uk_company_dividends_gbp')),
-        ('UK interest outside imported records',p.get('other_uk_interest_gbp')),
-        ('Gift Aid - actual amount paid',p.get('gift_aid_donations_gbp')),
-        ('Personal pension payments',p.get('personal_pension_contributions_gbp')),
+        *interest)
+    gift = p.get('gift_aid_donations_gbp')
+    if gift != ZERO:
+        rows += (('Gift Aid - actual amount paid', gift),)
+    rows += (('Personal pension payments',p.get(PENSION_AMOUNT)),
         ('Capital losses brought forward',p.get('available_brought_forward_capital_losses_gbp')))
+    if p.get(RELEVANT_EARNINGS) is not None:
+        rows += (('Relevant UK earnings for pension eligibility', p[RELEVANT_EARNINGS]),)
     return [dict(description=label,exact=value) for label,value in rows]
 
 
@@ -291,11 +336,12 @@ def _paper_cgt_income(report, personal, liability, mapping, capital_policy):
     if not all(isinstance(value, Decimal) and value.is_finite() and value >= ZERO
                for value in (employment, pensions, reliefs, exact_income)):
         return None
-    if reliefs and any(personal.get(key) is None or personal[key] != personal[key].to_integral_value()
-                       for key in ('personal_pension_contributions_gbp', 'gift_aid_donations_gbp')):
-        return None
+    if reliefs:
+        gift, pension = personal.get('gift_aid_donations_gbp'), liability.get('gross_pension_gbp')
+        if any(value is None or value != value.to_integral_value() for value in (gift, pension)):
+            return None
     policy = liability_policy(2024) if capital_policy is None else capital_policy
-    rounded_employment = employment.quantize(ONE, rounding=ROUND_DOWN)
+    rounded_employment = employment.to_integral_value(rounding=ROUND_DOWN)
     if rounded_employment <= exact_income and rounded_employment - policy.personal_allowance >= policy.basic_limit + reliefs:
         # Verified employment alone exhausts the band even with full PA. Other
         # income cannot produce a band on which to charge the capital gains.
@@ -310,18 +356,27 @@ def _paper_cgt_income(report, personal, liability, mapping, capital_policy):
     present = (boxes.get(mapping.entries[key][0]) for key in ('pid', 'offshore_income_gain', 'uk_interest', 'uk_dividends'))
     pid, oig, interest, dividends = tuple((row['exact'], row['amount']) if row and row['exact'] is not None else (ZERO, ZERO)
                                           for row in present)
+    taxed_gross, paper_taxed_gross = ZERO, ZERO
+    if liability.get('taxed_uk_interest_gross_gbp'):
+        destination = mapping.entries.get('taxed_uk_interest')
+        taxed_row = boxes.get(destination[0]) if destination else None
+        rate = liability.get('taxed_uk_interest_rate')
+        if not taxed_row or taxed_row['amount'] is None or rate is None:
+            return None
+        taxed_gross = liability['taxed_uk_interest_gross_gbp']
+        paper_taxed_gross = gross_taxed_uk_interest(taxed_row['amount'], rate)
     # Separate paper entries can change the band. Use the mapped figures only
     # where the foreign tax treatment cannot change the overseas gross inputs.
     foreign_dividends, foreign_savings = (), ()
     if report.get('actual_foreign_tax') == ZERO:
         foreign_dividends = tuple(row['gross'] for row in report['countries'] if row['gross']['exact'] is not None)
         foreign_savings = tuple(row['gross'] for row in report['foreign_interest'] if row['gross']['exact'] is not None)
-    total = _sum((employment, pensions, pid[0], oig[0], interest[0], dividends[0],
+    total = _sum((employment, pensions, pid[0], oig[0], interest[0], taxed_gross, dividends[0],
                  _sum(row['exact'] for row in (*foreign_dividends, *foreign_savings))))
     if abs(total - exact_income) > REPORTING_TOLERANCE:
         return None
-    ordinary = rounded_employment + state.quantize(ONE, rounding=ROUND_DOWN) + (pensions - state).quantize(ONE, rounding=ROUND_DOWN)
-    return (ordinary + pid[1] + oig[1], interest[1] + _sum(row['amount'] for row in foreign_savings),
+    ordinary = rounded_employment + state.to_integral_value(rounding=ROUND_DOWN) + (pensions - state).to_integral_value(rounding=ROUND_DOWN)
+    return (ordinary + pid[1] + oig[1], interest[1] + paper_taxed_gross + _sum(row['amount'] for row in foreign_savings),
             dividends[1] + _sum(row['amount'] for row in foreign_dividends), reliefs)
 
 
@@ -373,6 +428,7 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
                   descriptions=[], calculated_credit=None, approved_claim=None,components={},
                   dividend_entries=[],liability=liability,ftcr_choice=None,actual_foreign_tax=None,
                   personal_inputs=personal_calculation_inputs(personal),
+                  taxpayer_region=(personal or {}).get('taxpayer_region',''),
                   pension_payment_basis=(personal or {}).get('personal_pension_payment_basis',''))
     notes = report['notes']
     if result is not None and result.tax_year_start == year:
@@ -450,6 +506,18 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
     if report.get('scoped_partial'):
         notes.append('Annual boxes are shown where the excluded holdings cannot affect them. Other boxes remain pending.')
     p = personal or {}
+    # The published SA100 TR4 references agree across these three reviewed filing years.
+    # Exact figures are shown as a cross-check against the investor's receipts.
+    if year in (2023, 2024, 2025):
+        personal_reliefs = []
+        if liability is not None and liability.get('pension_relief'):
+            personal_reliefs.append(('SA100 TR4 box 1', 'Gross eligible relief-at-source pension contribution',
+                                     liability['pension_relief']['gross_gbp']))
+        if p.get('gift_aid_donations_gbp'):
+            personal_reliefs.append(('SA100 TR4 box 5', 'Gift Aid payments made in the year',
+                                     p['gift_aid_donations_gbp']))
+        if personal_reliefs:
+            report['personal_reliefs'] = tuple(personal_reliefs)
     def blocked_income(kind, country=''):
         return (kind, country) in affected_income or (kind, '') in affected_income
 
@@ -496,12 +564,19 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
             uk_interest, foreign_interest = None, []
         if blocked_income('lending'):
             lending, foreign_misc = None, []
-        manual_interest = p.get('other_uk_interest_gbp')
-        # The old manual interest field has no taxed/net versus untaxed basis.
-        interest = uk_interest if manual_interest == ZERO else None
-        if manual_interest not in (None, ZERO):
-            notes.append(f'Additional manual UK interest needs a taxed or untaxed basis for box 2. '
-                         f'The confirmed imported portion is {money(uk_interest)}.')
+        previous_interest, untaxed_interest, taxed_interest = outside_uk_interest(p)
+        interest = _combined(uk_interest, untaxed_interest)
+        if previous_interest is not None:
+            report['outside_uk_interest_note'] = (
+                f'Previously saved UK interest of {money(previous_interest)} still needs to be split '
+                'between taxed and untaxed amounts. The estimate still uses the previously saved amount. '
+                f'The confirmed imported untaxed portion is {money(uk_interest)}.')
+        elif taxed_interest and 'taxed_uk_interest' not in mapping.entries:
+            report['unmapped_taxed_uk_interest'] = True
+            report['outside_uk_interest_note'] = (f'The selected return policy has no verified box for the '
+                                                f'{money(taxed_interest)} of taxed UK interest received after tax.')
+        if 'outside_uk_interest_note' in report:
+            notes.append(report['outside_uk_interest_note'])
         uk_dividends = None
         if prepared is not None:
             uk_dividends = prepared['uk_company_dividends'] if prepared.get('uk_company_dividends_complete') else None
@@ -536,11 +611,13 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
         other = _combined(pid,lending)
         # The selected form policy owns the destination for reviewed fees.
         sa100_other = other if mapping.pid_includes_reviewed_lending else pid
-        report['components']=dict(imported_uk_interest=uk_interest,external_uk_interest=manual_interest,
+        report['components']=dict(imported_uk_interest=uk_interest, external_uk_interest=previous_interest,
+            external_untaxed_uk_interest=untaxed_interest, external_taxed_uk_interest=taxed_interest,
             imported_uk_dividends=uk_dividends,external_uk_dividends=p.get('other_uk_company_dividends_gbp'),
             pid=pid,syep=lending,combined_other=other,pid_tax=pid_tax)
         report['sa100'] = [_mapped_entry(mapping, fact, exact) for fact, exact in (
-            ('uk_interest', interest), ('uk_dividends', dividends), ('pid', sa100_other), ('pid_tax', pid_tax))]
+            ('taxed_uk_interest', taxed_interest), ('uk_interest', interest), ('uk_dividends', dividends),
+            ('pid', sa100_other), ('pid_tax', pid_tax)) if fact in mapping.entries]
         if sa100_other is not None and sa100_other != ZERO:
             report['descriptions'].append(mapping.pid_description)
         if annual is not None or prepared is not None:
@@ -704,8 +781,9 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
             paper = {row['box']: row['amount'] for row in report['sa108']}
             paper_sections = {}
             for section in policy.sections:
-                gains_box = f'{mapping.capital_page} {section.gains_box}'
-                losses_box = f'{mapping.capital_page} {section.losses_box}'
+                page = mapping.page_for(section.category)
+                gains_box = f'{page} {section.gains_box}'
+                losses_box = f'{page} {section.losses_box}'
                 if gains_box in paper or losses_box in paper:
                     paper_sections[section.category] = (paper.get(gains_box), paper.get(losses_box))
             report['box51'] = box51_evidence(result, liability, policy=capital_policy,
@@ -762,6 +840,11 @@ def ftcr_filing_instruction(report):
     if not report.get('automatic_ftcr') or not entries or entries[0]['amount'] is None:
         return ''
     box = paper_box(entries[0]['box'])
+    gift = (report.get('liability') or {}).get('gift_aid', {})
+    if gift.get('ftcr_restriction_gbp') and report['calculated_credit'] == ZERO:
+        return (f'Gift Aid limits the allowable credit for SA106 {box} to £0. Columns E and F show '
+                'the Foreign Tax Credit Relief method. If you choose deduction relief, follow the SA106 notes. '
+                f'If you ask HMRC to calculate FTCR online, leave {box} blank.')
     return (f'Enter the SA106 {box} amount only for self-calculated FTCR. '
             'If you ask HMRC to calculate FTCR online, leave that box blank '
             'and complete the relevant foreign income and tax entries.')
@@ -770,10 +853,14 @@ def ftcr_filing_instruction(report):
 def ftcr_ordering_notes(report):
     if not report.get('automatic_ftcr') or report.get('calculated_credit') is None:
         return ()
-    ordering = (report.get('liability') or {}).get('ftcr_ordering') or {}
+    liability = report.get('liability') or {}
+    ordering = liability.get('ftcr_ordering') or {}
+    restricted = liability.get('gift_aid', {}).get('ftcr_restriction_gbp')
     status = {
-        'proven_maximum': 'Proven maximum FTCR for these inputs.',
-        'best_order_found': 'Best permitted ordering found. The calculated FTCR is an estimate.',
+        'proven_maximum': ('Proven maximum source-specific FTCR before the Gift Aid restriction.' if restricted
+                           else 'Proven maximum FTCR for these inputs.'),
+        'best_order_found': ('Best permitted ordering found before the Gift Aid restriction. The calculated FTCR is an estimate.'
+                             if restricted else 'Best permitted ordering found. The calculated FTCR is an estimate.'),
     }.get(ordering.get('status'))
     if status is None:
         return ()
@@ -782,6 +869,9 @@ def ftcr_ordering_notes(report):
     upper_bound = ordering['upper_bound_gbp'].quantize(penny, rounding=ROUND_DOWN)
     comparison = (f'The original ordering gives {money(baseline)} on these inputs. '
                   f'The credit upper bound in whole pennies is {money(upper_bound)}.')
+    if restricted:
+        comparison = (f'Before the Gift Aid restriction, the original ordering gives {money(baseline)}. '
+                      f'The credit upper bound in whole pennies is {money(upper_bound)}.')
     income_base = (
         f"Eligible foreign income in the ordering was {money(ordering['eligible_source_income_gbp'])}. "
         f"Total UK and foreign dividend income in the tax calculation before allowances was {money(ordering['total_dividend_income_gbp'])}. "

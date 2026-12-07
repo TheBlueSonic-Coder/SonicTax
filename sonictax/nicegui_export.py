@@ -24,9 +24,15 @@ from review_notes import editable_note
 from sonictax_components import button
 from income_review import PAYMENT_LABELS, ftcr_question_reason, reporting_questions
 from personal_tax_inputs import (ARISING_BASIS_NOTE, BASIS, BASES, NIL_CONFIRMATION, REGIONS,
-                                 RESIDENCE_BASES, TAX_BASIS_REVIEW_NOTE, VISIBLE_FIELDS)
+                                 EARNINGS_LABEL, GROSS, RESIDENCE_BASES, SUPERSEDED_INCOME,
+                                 TAX_BASIS_REVIEW_NOTE, UK_INTEREST_TAX_HELP, VISIBLE_FIELDS,
+                                 amounts_equal, pension_form_requirements)
+from cgt_db.annual_liability import outside_uk_interest
+from cgt_db.pension_relief import (ANNUAL_ALLOWANCE_NOTE, PENSION_AMOUNT, PENSION_CONFIRMED,
+                                  PENSION_SCOPE, RELEVANT_EARNINGS)
 from application_presenter import CATEGORIES, exact_sum, money, plain, tax_year_label
-from return_reporting import capital_return_sections, ftcr_filing_instruction, ftcr_ordering_notes
+from return_reporting import (GIFT_AID_NOTE, capital_return_sections, ftcr_filing_instruction,
+                              ftcr_ordering_notes, gift_aid_rows, pension_relief_rows)
 from section_104_pdf import year_end_option_replay, year_end_share_audit
 
 
@@ -73,6 +79,10 @@ def personal_inputs(state, submit):
     draft = state.export_drafts.get(save_personal_form)
     original, edits, nil_selected = draft or (model, {}, False)
     values = dict(original.display, **edits)
+    earnings_edited = RELEVANT_EARNINGS in edits
+    confirmed_payment = (values[PENSION_AMOUNT], values[BASIS]) if edits.get(PENSION_CONFIRMED) == 'yes' else None
+    original_confirmation = edits.get(PENSION_CONFIRMED) != '' and original.display[PENSION_CONFIRMED] == 'yes'
+    updating_confirmation = False
     expanded = state.export_personal_expanded.get(
         model.year, draft is not None or not model.has_saved_personal_inputs or bool(model.personal_error))
 
@@ -87,12 +97,17 @@ def personal_inputs(state, submit):
         if original.personal_raw != model.personal_raw:
             message = 'Saved personal information changed in another tab. Reload to review it before saving.'
             ui.label(message).classes('pilot-warning').mark('export-personal-stale')
-        ui.label('Include taxable pension income received in gross taxable income. Enter contributions paid into a personal pension in the contributions field. '
-                 'Gross income excludes gains, dividends, savings interest and imported broker income. '
-                 'Tax deducted covers supported UK deductions outside the imported records.')
+        ui.label('Include taxable pension income received in gross taxable income. '
+                 f'Gross income excludes gains, dividends, savings interest and imported broker income. {UK_INTEREST_TAX_HELP}')
         with ui.element('div').classes('pilot-result-grid'):
             fields = {name: input_text(label, values[name], 'personal-' + name)
                       for name, label in VISIBLE_FIELDS}
+            fields['paye_tax_deducted_gbp'].tooltip(UK_INTEREST_TAX_HELP)
+        previous_interest, _, _ = outside_uk_interest(original.personal)
+        if previous_interest is not None:
+            ui.label(f'Previously saved UK interest: {money(previous_interest)}. Enter the taxed and untaxed amounts '
+                     'to replace it, using 0 where appropriate. If the old Tax deducted amount includes tax on this '
+                     'interest, remove that part when entering taxed interest.').classes('pilot-warning').mark('legacy-uk-interest')
         with ui.column().style('width: 25rem; max-width: 100%'):
             for name, label, options, marker in (
                 (BASIS, 'Pension contribution basis', BASES, 'personal-basis'),
@@ -104,29 +119,109 @@ def personal_inputs(state, submit):
             ui.label('Annual tax liability is unavailable for Scotland because Scottish Income Tax is unsupported.').classes(
                 'pilot-warning').mark('scotland-liability-limitation').bind_visibility_from(
                     fields['taxpayer_region'], 'value', lambda region: region == 'Scotland')
+        with ui.column().classes('pilot-full').mark('pension-eligibility') as pension_details:
+            ui.label(PENSION_SCOPE).classes('pilot-caption')
+            eligibility = ui.checkbox('I confirm these relief-at-source payments meet these conditions',
+                                      value=values[PENSION_CONFIRMED] == 'yes').mark('personal-pension-eligible')
+            legacy_note = ui.label().classes('pilot-caption')
+            supersede = ui.checkbox('The saved income breakdown no longer applies',
+                                   value=values[SUPERSEDED_INCOME] == 'yes').mark('personal-pension-replace-legacy')
+            earnings = input_text(EARNINGS_LABEL, values[RELEVANT_EARNINGS], 'personal-' + RELEVANT_EARNINGS)
+            earnings.tooltip('Use qualifying UK earnings for the tax year. Exclude pension income, dividends and savings interest.')
+            earnings_review = ui.label('Re-enter the relevant earnings to confirm the amount still applies to the revised income.').classes('pilot-caption')
+            ui.label(ANNUAL_ALLOWANCE_NOTE).classes('pilot-caption')
         ui.label('Enter GBP amounts. A blank is unanswered. Enter 0 to replace an earlier amount with nil.')
         ui.label('For losses from earlier years, enter the unused balance available for this year after accounting for '
                  'any losses used outside SonicTax. Current-year investment losses are included automatically.')
         confirm_nil = ui.checkbox(NIL_CONFIRMATION, value=nil_selected).mark('personal-confirm-nil')
 
         def current_fields():
-            return {name: (field.value or '').strip() for name, field in fields.items()}
+            current = {name: (field.value or '').strip() for name, field in fields.items()}
+            current[SUPERSEDED_INCOME] = 'yes' if supersede.value else ''
+            current[RELEVANT_EARNINGS] = (earnings.value or '').strip()
+            return current
+
+        def current_payment():
+            amount = (fields[PENSION_AMOUNT].value or '').strip()
+            if not amount and confirm_nil.value:
+                amount = original.display[PENSION_AMOUNT] or '0'
+            return amount, fields[BASIS].value or ''
+
+        def matches_payment(payment):
+            if payment is None:
+                return False
+            amount, basis = current_payment()
+            return basis == payment[1] and amounts_equal(amount, payment[0])
+
+        def changes():
+            current = current_fields()
+            changed = {name: value for name, value in current.items() if value != original.display[name]}
+            if earnings_edited:
+                changed[RELEVANT_EARNINGS] = current[RELEVANT_EARNINGS]
+            if matches_payment(confirmed_payment):
+                changed[PENSION_CONFIRMED] = 'yes'
+            elif not original_confirmation and original.display[PENSION_CONFIRMED] == 'yes':
+                changed[PENSION_CONFIRMED] = ''
+            return changed
+
+        def refresh_pension():
+            nonlocal updating_confirmation
+            draft_values = dict(values, **current_fields())
+            saved_payment = (original.display[PENSION_AMOUNT], original.display[BASIS])
+            confirmed = matches_payment(confirmed_payment) or (original_confirmation and matches_payment(saved_payment))
+            updating_confirmation = True
+            eligibility.value = confirmed
+            updating_confirmation = False
+            resolved = model.annual_policies.liability if model.annual_policies else None
+            policy = resolved.values if resolved else None
+            contribution, needs_earnings, legacy = pension_form_requirements(draft_values, policy)
+            if not original.display[SUPERSEDED_INCOME] and supersede.value:
+                _, _, legacy = pension_form_requirements(dict(draft_values, **{SUPERSEDED_INCOME: ''}), policy)
+            pension_details.set_visibility(contribution)
+            earnings.set_visibility(needs_earnings)
+            gross = draft_values[GROSS]
+            if not gross and confirm_nil.value:
+                gross = original.display[GROSS] or '0'
+            earnings_review.set_visibility(needs_earnings and bool(original.display[RELEVANT_EARNINGS]) and
+                                           not earnings_edited and not amounts_equal(gross, original.display[GROSS]))
+            supersede.set_visibility(legacy is not None)
+            legacy_note.set_visibility(legacy is not None and not supersede.value)
+            legacy_note.set_text(f'Saved employment earnings used for this check: {money(legacy)}.' if legacy is not None else '')
 
         def remember(_event):
             if generation != state.generation:
                 return
-            changed = {name: value for name, value in current_fields().items()
-                       if value != original.display[name]}
+            refresh_pension()
+            changed = changes()
             if changed or confirm_nil.value:
                 state.export_drafts[save_personal_form] = original, changed, confirm_nil.value
             else:
                 state.export_drafts.pop(save_personal_form, None)
 
-        for field in (*fields.values(), confirm_nil):
+        def pension_confirmation_changed(event):
+            nonlocal confirmed_payment, original_confirmation
+            if updating_confirmation:
+                return
+            confirmed_payment = current_payment() if event.value else None
+            if not event.value:
+                original_confirmation = False
+            remember(event)
+
+        def earnings_changed(event):
+            nonlocal earnings_edited
+            earnings_edited = True
+            remember(event)
+
+        for field in fields.values():
             field.on_value_change(remember)
+        earnings.on_value_change(earnings_changed)
+        eligibility.on_value_change(pension_confirmation_changed)
+        for field in (supersede, confirm_nil):
+            field.on_value_change(remember)
+        refresh_pension()
 
         async def save():
-            await submit(save_personal_form, original, current_fields(), confirm_nil.value)
+            await submit(save_personal_form, original, changes(), confirm_nil.value)
 
         button('Save personal information', save, primary=True).mark('personal-save')
 
@@ -144,8 +239,8 @@ def _liability_action(model, navigate):
         button('Open tax-year policies', partial(navigate, 'settings', 'annual-policies'))
         return
     reason = _liability_reason(model)
-    if reason.startswith(('Save personal information', 'Complete each personal amount', 'Identify the payment basis',
-                          'Choose your UK tax region')):
+    if model.report.get('pension_relief_unavailable') or reason.startswith((
+            'Save personal information', 'Complete each personal amount', 'Choose your UK tax region')):
         button('Open Personal tax information', partial(navigate, 'export', 'personal-tax'))
     elif reason.startswith('Confirm UK residence'):
         button('Open Investor Information', partial(navigate, 'investor'))
@@ -180,12 +275,17 @@ def liability_view(model, navigate):
             ui.label(_liability_reason(model)).mark('annual-liability-unavailable')
             _liability_action(model, navigate)
             return
+        if model.annual_policies and model.annual_policies.liability_status.detail:
+            ui.label(model.annual_policies.liability_status.detail).classes('pilot-warning').mark('liability-policy-qualification')
         tax, capital = view['income_tax'], view['capital_gains_tax']
         metrics = (
             ('Income Tax', view['income_tax_before_ftcr_gbp']),
             ('Capital Gains Tax', capital['cgt_gbp']),
-            ('Total tax before credits', view['total_before_ftcr_gbp']),
         )
+        charge = view.get('gift_aid', {}).get('additional_charge_gbp')
+        if charge:
+            metrics += (('Additional Gift Aid tax charge', charge),)
+        metrics += (('Total tax before credits', view['total_before_ftcr_gbp']),)
         if model.tax_basis_needs_review:
             ui.label('Draft UK tax estimate before foreign tax credit').classes('pilot-strong')
         else:
@@ -201,6 +301,18 @@ def liability_view(model, navigate):
                     ui.label(money(value)).classes('pilot-value')
         if view['credit_limitation']:
             _credit_warning(model, navigate, view['credit_limitation'], 'annual-ftcr-blocker')
+        pension = pension_relief_rows(view)
+        if pension:
+            with ui.expansion('Pension relief at source', value=True).classes('pilot-full'):
+                rows_table([{'Figure': label, 'Amount (GBP)': money(value)} for label, value in pension]
+                           ).props('wrap-cells').mark('annual-pension-breakdown')
+                ui.label(ANNUAL_ALLOWANCE_NOTE).classes('pilot-caption')
+        gift = gift_aid_rows(view)
+        if gift:
+            with ui.expansion('Gift Aid', value=True).classes('pilot-full'):
+                ui.label(GIFT_AID_NOTE).classes('pilot-caption')
+                rows_table([{'Figure': label, 'Amount (GBP)': money(value)} for label, value in gift]
+                           ).props('wrap-cells').mark('annual-gift-aid-breakdown')
         with ui.expansion('Allowances, losses & deductions', value=True).classes('pilot-full').mark(
                 'annual-liability-allowances'):
             rows_table([{'Figure': label, 'Amount (GBP)': money(value)} for label, value in (
@@ -214,6 +326,7 @@ def liability_view(model, navigate):
                     capital['brought_forward_losses_remaining_gbp']))),
                 ('Annual Exempt Amount used', capital['annual_exemption_used_gbp']),
                 ('Tax deducted outside imports', view['paye_gbp']),
+                ('Tax deducted from UK interest', view.get('uk_interest_tax_deducted_gbp', 0)),
                 ('Imported UK property income tax', view['uk_pid_tax_deducted_gbp']),
             )]).props('wrap-cells').mark('annual-liability-breakdown')
             for qualification in view['qualifications']:
@@ -590,6 +703,8 @@ def return_view(model, review_targets=None, open_review=None, navigate=None):
                              'Status': 'Subtotal with review outstanding' if status == 'needs_review' else 'Calculated'}
                             for label, amount, status in figures], right_aligned=('GBP',)).mark('return-investment-figures')
             return
+        if report.get('development_policy_draft'):
+            ui.label('Development preview · Do not use these figures for filing.').classes('pilot-warning').mark('reporting-policy-draft')
         scope = 'available boxes only' if report.get('scoped_partial') else 'paper return figures'
         ui.label(f"{report['metadata']['year_label']} · {scope} in whole pounds")
         for note in report.get('fund_classification_notes', ()):
@@ -656,6 +771,8 @@ def return_view(model, review_targets=None, open_review=None, navigate=None):
                 with ui.expansion(foreign.DETAIL_TITLE).classes('pilot-full'):
                     rows_table(details, right_aligned=tuple(details[0])[1:]).props('wrap-cells').mark('return-ftcr-groups')
                     ui.label(foreign.DETAIL_NOTE).classes('pilot-caption')
+                    if (report.get('liability') or {}).get('gift_aid', {}).get('ftcr_restriction_gbp'):
+                        ui.label(foreign.GIFT_AID_CREDIT_NOTE).classes('pilot-caption')
         if report['foreign_interest']:
             ui.label('Foreign savings income').classes('pilot-strong')
             rows_table([{'Country': r['name'], 'HMRC code': r['hmrc_code'] or 'Unavailable',

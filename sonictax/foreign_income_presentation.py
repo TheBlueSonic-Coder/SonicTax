@@ -16,6 +16,8 @@ DIVIDEND_NOTE = ('Enter each tax treatment on its own row. Dividends without wit
 DETAIL_TITLE = 'Supporting FTCR calculation'
 DETAIL_NOTE = ('Amounts are shown to two decimal places. Withholding is shown net of linked broker corrections. '
                'Use the return-entry table above for filing.')
+GIFT_AID_CREDIT_NOTE = ('The UK credit limits by source are before the Gift Aid restriction. '
+                        'The SA106 box 2 entry uses the aggregate credit after the restriction.')
 
 
 def whole(amount):
@@ -109,7 +111,8 @@ def credit_breakdown(report, items):
     """Reconcile displayed withholding to the existing HS263 result in pennies."""
     withheld = report.get('actual_foreign_tax')
     credit = report.get('calculated_credit')
-    schedule = (report.get('liability') or {}).get('hs263')
+    liability = report.get('liability') or {}
+    schedule = liability.get('hs263')
     if withheld is None or credit is None or not schedule or not (withheld or credit):
         return ()
     by_id = {item.item_id: item for item in items}
@@ -122,8 +125,13 @@ def credit_breakdown(report, items):
             ('Withholding covered by the credit calculation', in_scope),
             ('After applying treaty limits', schedule['treaty_limited_candidate_gbp']),
             ('After limiting credit to UK tax on the same income', schedule['permitted_credit_gbp']),
-            ('Allowable credit at whole pennies', credit),
         )
+        restriction = liability.get('gift_aid', {}).get('ftcr_restriction_gbp')
+        if restriction:
+            stages += (('Credit before Gift Aid at whole pennies', credit + restriction),
+                       ('After the Gift Aid restriction', credit))
+        else:
+            stages += (('Allowable credit at whole pennies', credit),)
         # Subtract the displayed balances so the shown adjustments reconcile.
         rows = []
         previous = None

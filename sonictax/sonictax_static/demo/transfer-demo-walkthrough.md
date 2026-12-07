@@ -8,4 +8,13 @@ Use an **empty demo investor store** for this fictional statement. All accounts,
 
    **Fictional purchase record** · 15 May 2024 · 40 Demo Orchard plc shares · £396 purchase price + £4 commission = **£400 total UK cost**.
 
-4. Enter **400** in **Total UK cost carried in (GBP)** and select **Save transferred cost**. In **Results & Review**, look for a **£79.00 share gain** and a **£10.00 UK dividend**. The sale of 10 shares produced £180 less £1 commission and used £100 of the reviewed cost. The remaining 30 shares carry a total cost of £300.
+4. Enter **400** in **Total UK cost carried in (GBP)** and select **Save transferred cost**. In **Results & Review**, look for a **£79.00 share gain** and a **£10.00 UK dividend**. The sale of 10 shares produced £180 less £1 commission and used £100 of the reviewed cost. The remaining 30 Demo Orchard shares carry a total cost of £300.
+
+The 2024/25 results also include these examples:
+
+| Example | Expected result |
+| --- | --- |
+| Written Demo Orchard put | £58.00 gain. £124.00 received after commission, then £66.00 paid to buy it back. |
+| Purchased Demo Orchard call | £53.00 gain. £81.00 paid to buy it, then £134.00 received from selling it, including commissions. |
+| Broker interest received | £7.50 in GBP credit interest for January 2025. |
+| Demo Properties REIT property income distribution (PID) | £12.00 gross on 20 shares, £2.40 UK tax withheld and £9.60 net cash. |

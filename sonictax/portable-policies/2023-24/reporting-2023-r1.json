@@ -69,7 +69,12 @@
         "Treaty-limited withholding",
         "up"
       ],
-      "foreign_lending": null
+      "foreign_lending": null,
+      "taxed_uk_interest": [
+        "TR3 1",
+        "Taxed UK interest (after tax)",
+        "down"
+      ]
     },
     "country_codes": {
       "AU": "AUS",
@@ -161,11 +166,14 @@
         "up"
       ]
     ],
-    "capital_adjustment": null
+    "capital_adjustment": null,
+    "capital_section_pages": {
+      "other_property_assets_and_gains": "CG1"
+    }
   },
   "references": [
-    "https://assets.publishing.service.gov.uk/media/6613fc8a213873b991031b88/SA100_2024.pdf",
-    "https://assets.publishing.service.gov.uk/media/6613fc00eb8a1b68a805e30f/SA150_Notes_2024.pdf",
+    "https://assets.publishing.service.gov.uk/media/68dcfbf749e17d00a56ffc6a/SA100_2024.pdf",
+    "https://assets.publishing.service.gov.uk/media/68dcfbf6dadf7616351e4c9b/SA150_Notes_2024.pdf",
     "https://assets.publishing.service.gov.uk/media/6602c41265ca2fa78e7da897/SA106-2024.pdf",
     "https://assets.publishing.service.gov.uk/media/6602c49b65ca2f8e6b7da785/SA106_Notes-2024.pdf",
     "https://assets.publishing.service.gov.uk/media/660bbb40f9ab417b75eea375/sa108_2024.pdf",

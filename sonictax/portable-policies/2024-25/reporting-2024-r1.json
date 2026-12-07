@@ -1,0 +1,186 @@
+{
+  "component": "reporting",
+  "tax_year_start": 2024,
+  "model_version": "sa-paper-v1",
+  "values": {
+    "entries": {
+      "uk_interest": [
+        "TR3 2",
+        "Untaxed UK interest",
+        "down"
+      ],
+      "uk_dividends": [
+        "TR3 4",
+        "UK company dividends",
+        "down"
+      ],
+      "pid_tax": [
+        "TR3 19",
+        "Tax deducted from investment income (UK PIDs)",
+        "up"
+      ],
+      "foreign_dividends": [
+        "F2 B",
+        "Gross dividends",
+        "down"
+      ],
+      "actual_foreign_tax": [
+        "Online foreign tax",
+        "Actual withholding",
+        "up"
+      ],
+      "treaty_tax": [
+        "F2 C",
+        "Treaty-limited foreign tax",
+        "up"
+      ],
+      "foreign_savings": [
+        "F2 B",
+        "Foreign savings income",
+        "down"
+      ],
+      "ftcr": [
+        "F1 2",
+        "Foreign Tax Credit Relief claim",
+        "down"
+      ],
+      "confirmed_ftcr": [
+        "F1 2",
+        "Confirmed self-calculated Foreign Tax Credit Relief",
+        "down"
+      ],
+      "overseas_savings_total": [
+        "F3 4",
+        "Interest and other income from overseas savings",
+        "down"
+      ],
+      "offshore_income_gain": [
+        "F6 41",
+        "Offshore income gains (excluded from CGT)",
+        "down"
+      ],
+      "pid": [
+        "TR3 17",
+        "Other investment income: PIDs and reviewed lending fees",
+        "down"
+      ],
+      "group_treaty_tax": [
+        "F2 C",
+        "Treaty-limited withholding",
+        "up"
+      ],
+      "taxed_uk_interest": [
+        "TR3 1",
+        "Taxed UK interest (after tax)",
+        "down"
+      ]
+    },
+    "country_codes": {
+      "AU": "AUS",
+      "GB": "GBR",
+      "US": "USA",
+      "JP": "JPN",
+      "TW": "TWN",
+      "FR": "FRA",
+      "CA": "CAN",
+      "ZA": "ZAF"
+    },
+    "pid_includes_reviewed_lending": true,
+    "dds_overseas_savings": true,
+    "pid_description": "TR3 box 21: UK property income distributions and reviewed securities-lending fees.",
+    "sa108": {
+      "disposal_value_filing_threshold": "50000",
+      "annual_exempt_amount_individual": "3000",
+      "annual_exempt_amount_most_trustees": "1500",
+      "sections": [
+        {
+          "category": "other_property_assets_and_gains",
+          "label": "Other property, assets and gains",
+          "count_box": "14",
+          "proceeds_box": "15",
+          "allowable_costs_box": "16",
+          "gains_box": "17",
+          "losses_box": "19",
+          "fig_claim_box": null
+        },
+        {
+          "category": "listed_shares_and_securities",
+          "label": "Listed shares and securities",
+          "count_box": "23",
+          "proceeds_box": "24",
+          "allowable_costs_box": "25",
+          "gains_box": "26",
+          "losses_box": "27",
+          "fig_claim_box": null
+        },
+        {
+          "category": "unlisted_shares_and_securities",
+          "label": "Unlisted shares and securities",
+          "count_box": "31",
+          "proceeds_box": "32",
+          "allowable_costs_box": "33",
+          "gains_box": "34",
+          "losses_box": "35",
+          "fig_claim_box": null
+        }
+      ],
+      "fig_regime_available": false,
+      "rate_change_review_from": "2024-10-30",
+      "rate_change_adjustment_box": "51",
+      "brought_forward_loss_boxes": [
+        "CG3 45",
+        "CG3 47"
+      ]
+    },
+    "capital_page": "CG2",
+    "capital_fields": {
+      "disposal_count": [
+        "Number of disposals",
+        "down"
+      ],
+      "gross_proceeds_gbp": [
+        "Disposal proceeds",
+        "down"
+      ],
+      "allowable_costs_gbp": [
+        "Allowable costs",
+        "up"
+      ],
+      "gross_gains_gbp": [
+        "Gains before losses",
+        "down"
+      ],
+      "gross_losses_gbp": [
+        "Losses in the year",
+        "up"
+      ]
+    },
+    "capital_loss_rows": [
+      [
+        "Brought-forward losses used",
+        "up"
+      ],
+      [
+        "Losses available to carry forward",
+        "up"
+      ]
+    ],
+    "capital_adjustment": [
+      "CG4",
+      "October rate-change adjustment",
+      "down"
+    ],
+    "capital_section_pages": {
+      "unlisted_shares_and_securities": "CG3"
+    }
+  },
+  "references": [
+    "https://assets.publishing.service.gov.uk/media/69c14eb7bb0dfe55b83e4bac/SA100-2025.pdf",
+    "https://assets.publishing.service.gov.uk/media/69c14ed57e02b81c0d1c7674/SA150-Notes-2025.pdf",
+    "https://assets.publishing.service.gov.uk/media/67da80ed69606cdea9e087d6/sa106_2025.pdf",
+    "https://assets.publishing.service.gov.uk/media/67da810fa87d546feeda01d7/sa106_Notes_2025.pdf",
+    "https://assets.publishing.service.gov.uk/media/67e160d5d8e313b503358cc8/sa108-2025.pdf",
+    "https://assets.publishing.service.gov.uk/media/67e1612564220b68ed6a7009/SA108-Notes-2025.pdf"
+  ],
+  "source": "SonicTax"
+}

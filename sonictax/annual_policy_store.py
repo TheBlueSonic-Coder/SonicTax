@@ -4,7 +4,7 @@
 """Validate, apply and restore local annual policies."""
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from hashlib import sha256
 import json
 import os
@@ -14,7 +14,7 @@ from time import monotonic, sleep
 
 from cgt_db.repository import StaleRevision
 from cgt_db.tax_policy import liability_from_definition
-from cgt_db.tax_policy_store import LegacyLiabilityBinding, policy_values, resolve_liability
+from cgt_db.tax_policy_store import LegacyLiabilityBinding, legacy_liability_override, policy_values
 from cgt_matching.annual_policy_data import (MODELS, bundled_document, bundled_years, definition_parts,
     normalise_definition, read_policy_json, require_fields, verify_bundled_resource)
 from cgt_matching.annual_return_policy import return_from_definition
@@ -222,25 +222,30 @@ def bundled_definition(component, year):
     return validate_definition(bundled_document(component, year), year, component)[0]
 
 
+def active_entry(directory, state, year, component):
+    key = policy_key(year, component)
+    if key in state.selections:
+        return state.active(year, component)
+    if component == 'liability':
+        override = legacy_liability_override(directory, year)
+        if override is not None:
+            parameters = policy_values(override.values)
+            parameters.pop('year')
+            parameters.pop('references')
+            document = dict(component=component, tax_year_start=year, model_version=MODELS[component],
+                            values={'parameters': parameters}, source=override.legacy.provenance,
+                            references=list(override.legacy.references))
+            return dict(definition=document, legacy=asdict(override.legacy))
+    return None
+
+
 def selected_definition(directory, state, year, component):
-    active = state.active(year, component)
+    active = active_entry(directory, state, year, component)
     if active is not None:
         return saved_policy(active, year, component)[0]
     if year not in bundled_years(component):
         return None
-    document = bundled_definition(component, year)
-    if component == 'liability':
-        resolved = resolve_liability(directory, year)
-        if not resolved.bundled:
-            parameters = policy_values(resolved.values)
-            parameters.pop('year')
-            parameters.pop('references')
-            document['values']['parameters'] = parameters
-            document['source'] = resolved.legacy.provenance
-            document.pop('references', None)
-            if resolved.legacy.references:
-                document['references'] = list(resolved.legacy.references)
-    return document
+    return bundled_definition(component, year)
 
 
 def copy_policy(source, year):
@@ -267,10 +272,10 @@ def apply_policy(directory, expected, year, component, document):
     key = policy_key(year, component)
 
     def apply(selections):
-        selection = selections.get(key, {})
-        current = selection.get('current')
+        selection = selections.get(key)
+        current = active_entry(directory, PolicyStore(expected, selections), year, component)
         replacement = {'definition': document}
-        if current is not None:
+        if current is not None and selection is not None:
             try:
                 _, _, installed = saved_policy(current, year, component)
             except ValueError:
@@ -284,6 +289,21 @@ def apply_policy(directory, expected, year, component, document):
         selections[key] = dict(current=replacement, previous=current)
 
     return _update(directory, expected, apply)
+
+
+def restore_reviewed(directory, expected, year, component, expected_entry):
+    """Switch to the reviewed default, or withdraw a local component with no default."""
+    key = policy_key(year, component)
+    if year in bundled_years(component):
+        bundled_definition(component, year)
+
+    def restore(selections):
+        previous = active_entry(directory, PolicyStore(expected, selections), year, component)
+        if previous is None or previous != expected_entry:
+            raise StaleRevision('The local policy changed. Reload saved policies before restoring.')
+        selections[key] = dict(current=None, previous=previous)
+
+    return _update(directory, expected, restore)
 
 
 def restore_previous(directory, expected, year, component):

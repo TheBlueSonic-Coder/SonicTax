@@ -28,7 +28,8 @@ from corporate_action_history import retained_ownership, treasury_bill_reporting
 from nicegui_investor_setup import continue_to_results, import_view, investor_view, opening_view, outstanding_holdings_actions, transfer_setup_view
 from nicegui_funds_income import income_view, investments_view
 from distribution_payments import PAYMENT_TREATMENTS, distribution_events, reporting_answers
-from nicegui_results_review import _disclosure, review_evidence_sections, review_requirements, source_answer_view
+from nicegui_results_review import (_disclosure, result_card_notes, result_card_status,
+                                    review_evidence_sections, review_requirements, source_answer_view)
 from nicegui_export import export_view
 from nicegui_help import ABOUT_TITLE, HELP_TITLE, about_sonictax, help_view
 from nicegui_settings import settings_view
@@ -876,7 +877,7 @@ def make_page(service, *, guarded_preview=False):
         # Duplicated tabs may inherit storage values. Never share mutable state.
         if (not isinstance(state, PilotState) or state.tab_id != client.tab_id
                 or state.store_epoch != service.store_epoch):
-            state = PilotState(service, client.tab_id, run.io_bound)
+            state = PilotState(service, client.tab_id, run.io_bound, allow_unreviewed_policies=guarded_preview)
             tab['holdings_pilot'] = state
         placeholder.delete()
 
@@ -1205,6 +1206,9 @@ def make_page(service, *, guarded_preview=False):
                     setup_reload.set_visibility(True)
                 return
             if generation == state.generation and not feedback.is_deleted and not client.is_deleted:
+                if model is not state.export_model and kind in ('summary', 'partial', 'figures', 'cgt'):
+                    feedback.set_text('Saved reporting inputs changed. Use the updated Export page.')
+                    return
                 ui.download(data, filename, media_type)
                 feedback.set_text('Download prepared.')
 
@@ -1343,8 +1347,9 @@ def make_page(service, *, guarded_preview=False):
                         return
                 setup_views = {'import': partial(import_view, open_conflict=open_import_conflict), 'investor': investor_view,
                                'opening': opening_view, 'transfer_setup': transfer_setup_view,
-                               'source_answer': source_answer_view, 'settings': partial(settings_view, use_year=use_policy_year,
-                                                                                       reset_store=reset_current_store),
+                               'source_answer': source_answer_view,
+                               'settings': partial(settings_view, use_year=use_policy_year, reset_store=reset_current_store,
+                                                   show_policy_management=guarded_preview),
                                'export': partial(export_view, download=download, open_review=open_review)}
                 if state.view in setup_views or state.view == 'investments':
                     setup_feedback = caption('').props('role=status aria-live=polite').classes('pilot-notice').mark('setup-feedback')
@@ -1416,7 +1421,7 @@ def make_page(service, *, guarded_preview=False):
                             ui.label('Previous figures — OUT OF DATE. These do not reflect the latest saved inputs.').classes('pilot-warning').props('role=status aria-live=polite').mark('outdated-results')
                         else:
                             caption('Figures match the saved inputs.' if has_figures else
-                                    'The calculation checked the saved inputs. See the requirements for each unavailable figure.').mark('current-results')
+                                    'The calculation checked the saved inputs. Open Calculation notes & review items for details.').mark('current-results')
                         caption(tax_year_label(state.year) + ' · ' + ('IBKR daily rates' if state.method == 'ibkr_trade_date' else 'HMRC monthly rates') + ' · rounded display, exact amounts retained')
                         share_window = getattr(state.result, 'provisional_share_window', None)
                         awaiting_shares = state.result.share_disposals_awaiting_matching if state.result_is_current else 0
@@ -1427,8 +1432,10 @@ def make_page(service, *, guarded_preview=False):
                         waiting = {label for name, label in CATEGORIES
                                    if awaiting_matching_statements(getattr(state.result, name))}
                         names = {label: name for name, label in CATEGORIES}
+                        notes_by_card = result_card_notes(state.result, totals)
                         with ui.element('div').classes('pilot-result-grid' + ('' if state.result_is_current else ' pilot-outdated')).mark('results-figures'):
                             for label, amount, status in totals:
+                                notes = notes_by_card.get(label, ())
                                 with ui.column().classes('pilot-panel pilot-result'):
                                     caption(label)
                                     if label == 'Shares' and awaiting_shares:
@@ -1445,32 +1452,36 @@ def make_page(service, *, guarded_preview=False):
                                         ui.label(money(amount)).classes('pilot-value')
                                     if option_coverage is not None and label in ('Written options', 'Purchased options'):
                                         if amount is not None:
-                                            caption('Provisional')
+                                            result_card_status(label, 'Provisional', notes)
                                         caption(f'Statements through {option_coverage.statement_through:%d %b %Y}')
                                         if amount is not None and status != 'needs_review':
                                             continue
                                     if amount is not None and label in ('Shares', 'Offshore income gains'):
                                         if excluded:
-                                            caption('Partial · excludes ' + ', '.join(excluded))
+                                            result_card_status(label, 'Partial · excludes ' + ', '.join(excluded),
+                                                               notes if not share_window else ())
                                         if share_window:
                                             cutoff, evidence = share_window
-                                            caption(f'Provisional · disposals through {cutoff:%d %b %Y}')
+                                            result_card_status(label, f'Provisional · disposals through {cutoff:%d %b %Y}', notes)
                                             caption(f'Statements through {evidence:%d %b %Y}')
-                                        if excluded or share_window:
+                                        if (excluded or share_window) and status != 'needs_review':
                                             continue
-                                    caption('Available' if status == 'calculated' else
-                                        'Available with qualifications' if status == 'qualified' else
-                                            'Awaiting statements' if status == 'awaiting_statements' or label in waiting else
-                                        'Technical error' if status == 'technical_failure' else
-                                            'Needs review' if status == 'needs_review' else
-                                        'Provisional' if amount is not None else 'Needs review')
+                                    if status in ('calculated', 'qualified') and amount is not None:
+                                        result_card_status(label, 'Calculated with notes' if notes else 'Calculated', notes)
+                                    elif status == 'technical_failure':
+                                        result_card_status(label, 'Calculation failed')
+                                    elif status == 'awaiting_statements' or label in waiting:
+                                        result_card_status(label, 'Awaiting statements')
+                                    else:
+                                        result_card_status(label, 'Provisional' if amount is not None and status != 'needs_review'
+                                                           else 'Needs review')
                                     if amount is None and state.result_is_current:
                                         name = names.get(label, 'investment_income')
                                         category = getattr(state.result, name)
                                         if category.technical_error:
                                             caption(category.technical_error)
                                         elif any(not ftcr_only(issue) for issue in category.requirements):
-                                            button('Review requirements', partial(navigate, 'results', ('requirements', name)))
+                                            button('Open review items', partial(navigate, 'results', ('requirements', name)))
                         caption('Capital figures are gains/losses, not personal tax due. Withholding is tax deducted, not an approved claim.')
                         review_requirements(state, open_review, toggle_review, navigate)
                         futures = getattr(state.result, 'futures', None)

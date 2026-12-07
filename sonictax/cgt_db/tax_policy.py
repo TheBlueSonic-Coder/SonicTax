@@ -114,3 +114,13 @@ def liability_policy(year):
             raise ValueError('The bundled personal liability policy is incompatible for this tax year.')
         raise ValueError('Personal tax liability is unavailable for this tax year. A supported personal liability policy is required.')
     return POLICIES[year]
+
+
+def uk_interest_withholding_rate(policy):
+    """ITA 2007 s874 uses the UK basic rate through 2026/27."""
+    # From 2027/28 the legislation refers to the savings basic rate. The
+    # current annual model has no separate savings-rate bands for those years.
+    rate = policy.income_rates[0]
+    if policy.year > 2026 or not 0 <= rate < 1:
+        raise ValueError('The selected annual policy has no supported UK interest withholding rate.')
+    return rate

@@ -30,8 +30,11 @@ from ftcr_choice import (APPLICATION, binding, claim_path, historical_comparison
 from income_review import ftcr_questions, reporting_questions, save_eligibility
 from application_liability import application_liability
 from option_export import option_computation_csv
-from personal_tax_inputs import (GROSS, RESIDENCE_BASES, TAX_BASIS_REVIEW_NOTE, confirmed_nil_amounts, empty_record,
-                                 legacy_income_total, personal_path, personal_view, read_record, save_personal)
+from personal_tax_inputs import (BASIS, LEGACY_UK_INTEREST, RESIDENCE_BASES, SUPERSEDED_INCOME,
+                                 TAX_BASIS_REVIEW_NOTE, VISIBLE_FIELDS,
+                                 confirmed_nil_amounts, empty_record, personal_path,
+                                 personal_view, read_record, save_personal)
+from cgt_db.pension_relief import PENSION_CONFIRMED, RELEVANT_EARNINGS, PensionReliefError
 from application_presenter import source_records
 from return_reporting import build_return_report, reviewed_interest, use_calculated_ftcr
 from section_104_pdf import section_104_pdf, share_pool_labels, year_end_option_replay, year_end_share_audit
@@ -89,7 +92,8 @@ class ExportContext:
 
     @property
     def tax_basis(self):
-        return TaxBasis(self.year, self.personal_raw, self.display['residence_basis'], self.personal_error)
+        return TaxBasis(self.year, self.personal_raw, self.display['residence_basis'], self.personal_error,
+                        self.directory)
 
     @property
     def tax_basis_needs_review(self):
@@ -123,11 +127,12 @@ class TaxBasis:
     raw: bytes | None
     value: str
     error: str
+    directory: Path
 
 
 def load_tax_basis(directory, year):
     raw, record, error = _load_personal_record(directory, year)
-    return TaxBasis(year, raw, record['values']['residence_basis'], error)
+    return TaxBasis(year, raw, record['values']['residence_basis'], error, Path(directory).resolve())
 
 
 def _annual_snapshot(result):
@@ -161,16 +166,10 @@ def _capital_policy_mismatch(liability, reporting):
     return ''
 
 
-def load_export(directory, year, method, result, revision):
-    policies = resolve_annual_policies(directory, year)
+def load_export(directory, year, method, result, revision, *, allow_unreviewed=False):
+    policies = resolve_annual_policies(directory, year, allow_unreviewed=allow_unreviewed)
     personal_raw, record, personal_error = _load_personal_record(directory, year)
     display = dict(record['values'])
-    if display[GROSS] == '':
-        amount = legacy_income_total(display)
-        if amount is None:
-            partial = legacy_income_total(display, complete=False)
-            amount = partial if partial is not None and partial > 0 else None
-        display[GROSS] = str(amount) if amount is not None else ''
     personal = personal_view(record)
     basis_needs_review = personal['residence_basis'] == RESIDENCE_BASES[1]
     if not personal['residence_basis']:
@@ -193,6 +192,7 @@ def load_export(directory, year, method, result, revision):
     income = result.investment_income.result if result is not None else None
     annual = _annual_snapshot(result)
     liability, liability_error, policy, policy_record = None, '', None, None
+    pension_error = ''
     try:
         if policies.liability is None:
             raise ValueError(policies.liability_error)
@@ -202,6 +202,8 @@ def load_export(directory, year, method, result, revision):
         calculation_inputs = dict(personal, residence_basis=RESIDENCE_BASES[0]) if basis_needs_review else personal
         liability = application_liability(year, calculation_inputs, annual, policy=policy, policy_record=policy_record,
                                           include_ftcr=not basis_needs_review)
+    except PensionReliefError as error:
+        liability_error = pension_error = str(error)
     except (ValueError, OSError) as error:
         liability_error = str(error)
     claim_raw, claim, comparison = None, {}, None
@@ -212,6 +214,11 @@ def load_export(directory, year, method, result, revision):
                                  scoped_partials=True, affected_capital=affected_capital,
                                  capital_policy=policy if profile and profile.uk_resident_confirmed and not mismatch else None,
                                  reporting_policy=policies.reporting, reporting_error=policies.reporting_error)
+    report['policy_qualifications'] = policies.qualifications
+    report['development_policy_draft'] = policies.development_draft
+    report['notes'].extend(policies.qualifications)
+    if pension_error:
+        report['pension_relief_unavailable'] = pension_error
     if report['sa106'] and (policies.liability is None or mismatch):
         report['liability_unavailable'] = mismatch or policies.liability_error
         report['notes'].append(report['liability_unavailable'])
@@ -250,7 +257,7 @@ def load_export(directory, year, method, result, revision):
             eligibility = reviews.ftcr
     return ExportContext(year, method, result, revision, personal_raw, personal_error, record, display, personal,
                          liability, liability_error, report, policy_record, claim_raw, claim, comparison,
-                         directory, questions, decisions,
+                         Path(directory).resolve(), questions, decisions,
                          settings, eligibility, partial_summary.can_download(
                              result, partial_summary.acknowledged_events(directory, result)),
                          policies)
@@ -267,11 +274,6 @@ def checked_personal_write(directory, year, raw, error):
         yield
 
 
-def _save_personal_record(directory, year, raw, error, values):
-    with checked_personal_write(directory, year, raw, error):
-        save_personal(directory, year, raw, values)
-
-
 def save_tax_basis(directory, model, basis):
     with checked_personal_write(directory, model.year, model.raw, model.error):
         write_tax_basis(directory, model, basis)
@@ -279,30 +281,50 @@ def save_tax_basis(directory, model, basis):
 
 def write_tax_basis(directory, model, basis):
     """Write the selected year's basis while the caller holds the checked record lock."""
+    if Path(directory).resolve() != model.directory:
+        raise ValueError('The tax basis belongs to a different investor store.')
     values = dict(read_record(model.raw, model.year)['values'], residence_basis=basis)
-    save_personal(directory, model.year, model.raw, values)
+    save_personal(directory, model.year, model.raw, values, check_pension_basis=False)
 
 
 def save_personal_form(directory, model, changes, confirm_nil):
+    if Path(directory).resolve() != model.directory:
+        raise ValueError('The personal information belongs to a different investor store.')
     if 'residence_basis' in changes:
         raise ValueError('Use the tax basis option in Export to save this answer.')
+    if LEGACY_UK_INTEREST in changes:
+        raise ValueError('Enter outside UK interest in the taxed and untaxed interest fields.')
+    allowed_fields = {name for name, _ in VISIBLE_FIELDS} | {
+        BASIS, 'taxpayer_region', PENSION_CONFIRMED, RELEVANT_EARNINGS, SUPERSEDED_INCOME,
+    }
+    if changes.keys() - allowed_fields:
+        raise ValueError('Only fields in Personal tax information may be edited here.')
     values = dict(model.record['values'], **changes)
     if confirm_nil:
         values = confirmed_nil_amounts(values, model.display)
-    _save_personal_record(directory, model.year, model.personal_raw, model.personal_error, values)
+    with checked_personal_write(directory, model.year, model.personal_raw, model.personal_error):
+        save_personal(directory, model.year, model.personal_raw, values,
+                      confirmed_pension_edit=PENSION_CONFIRMED in changes,
+                      confirmed_earnings_edit=RELEVANT_EARNINGS in changes)
 
 
 def _require_current_mapping(current, model):
-    if current.reporting != model.annual_policies.reporting:
+    previous = model.annual_policies
+    if (current.reporting, current.reporting_status) != (previous.reporting, previous.reporting_status):
         raise StaleRevision('The annual reporting mapping changed. Reopen Export for an updated report.')
 
 
 def _require_current_report(directory, model):
     partial_summary.require_current(directory, model.year, model.method, model.result, model.revision)
-    current = resolve_annual_policies(directory, model.year)
+    _require_current_policies(directory, model)
+
+
+def _require_current_policies(directory, model):
+    previous = model.annual_policies
+    current = resolve_annual_policies(directory, model.year, allow_unreviewed=previous.allow_unreviewed)
     _require_current_mapping(current, model)
     if (read_optional(personal_path(directory, model.year)) != model.personal_raw
-            or current.liability != model.annual_policies.liability):
+            or (current.liability, current.liability_status) != (previous.liability, previous.liability_status)):
         raise StaleRevision('Saved reporting inputs changed. Reopen Export for an updated report.')
 
 
@@ -394,6 +416,8 @@ DOWNLOADS = {
     'shares': ('Download detailed share computation CSV', 'share-cgt-computation', 'text/csv'),
     'purchased': ('Download purchased options computation CSV', 'purchased-options-computation', 'text/csv'),
     'written': ('Download written options computation CSV', 'written-options-computation', 'text/csv'),
+    'written-refunds': ('Download written option tax refunds PDF', 'written-option-tax-refunds', 'application/pdf'),
+    'interest-overview': ('Download interest income and expenses PDF', 'interest-income-and-expenses', 'application/pdf'),
     'futures': ('Download futures computation CSV', 'futures-computation', 'text/csv'),
     'cgt': ('Download supporting CGT computation PDF', 'supporting-cgt-computation', 'application/pdf'),
     'section-104': ('Download end-of-year Section 104 status PDF', 'section-104-status', 'application/pdf'),
@@ -404,7 +428,19 @@ DOWNLOADS = {
 def download_report(directory, model, kind):
     _, basename, mime = DOWNLOADS[kind]
     year, method, result = model.year, model.method, model.result
-    if kind in ('partial', 'figures'):
+    if kind in ('written-refunds', 'interest-overview'):
+        from reference_reports_pdf import interest_overview_pdf, written_option_refunds_pdf
+
+        partial_summary.require_current(directory, year, method, result, model.revision)
+        if kind == 'written-refunds':
+            with application_connection(directory) as db:
+                sources = source_records(db)
+            payload = written_option_refunds_pdf(result, sources)
+        else:
+            payload = interest_overview_pdf(result)
+        partial_summary.require_current(directory, year, method, result, model.revision)
+        filename = f'{basename}-{year}-{str(year + 1)[-2:]}-{method}.pdf'
+    elif kind in ('partial', 'figures'):
         def require_partial():
             partial_summary.require_current(directory, year, method, result, model.revision)
             if kind == 'partial' and not partial_summary.can_download(
@@ -412,18 +448,15 @@ def download_report(directory, model, kind):
                 raise ShareCsvUnavailable('Acknowledge every excluded event before downloading the partial tax summary.')
             if kind == 'figures' and not partial_summary.can_download_figures(result, model.report):
                 raise ShareCsvUnavailable('A current investment figures report is unavailable.')
-            if model.report.get('computation_reference') or model.report.get('sa106') or model.tax_basis_needs_review:
-                current = resolve_annual_policies(directory, year)
-                _require_current_mapping(current, model)
-                if (read_optional(personal_path(directory, year)) != model.personal_raw
-                        or current.liability != model.annual_policies.liability):
-                    raise StaleRevision('Saved reporting inputs changed. Reopen Export for an updated report.')
+            _require_current_policies(directory, model)
 
         require_partial()
         payload = partial_summary.investment_pdf(
             result, annual_report=model.report if kind == 'partial' or model.tax_basis_needs_review else None,
             investment_only=kind == 'figures',
-            liability_reason=model.liability_error, computation_reference=model.report.get('computation_reference'))
+            liability_reason=model.liability_error, computation_reference=model.report.get('computation_reference'),
+            policy_qualifications=model.annual_policies.qualifications,
+            reporting_reason=model.annual_policies.reporting_error)
         require_partial()
         filename = f'{basename}-{year}-{str(year + 1)[-2:]}.pdf'
     elif kind == 'summary':
@@ -433,7 +466,8 @@ def download_report(directory, model, kind):
         _require_current_report(directory, model)
         if model.tax_basis_needs_review:
             payload = partial_summary.investment_pdf(result, annual_report=model.report, investment_only=True,
-                                                     liability_reason=model.liability_error)
+                                                     liability_reason=model.liability_error,
+                                                     policy_qualifications=model.annual_policies.qualifications)
             basename = 'arising-basis-estimate'
         else:
             payload = summary_pdf(model.report)

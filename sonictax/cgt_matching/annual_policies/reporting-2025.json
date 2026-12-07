@@ -73,6 +73,11 @@
         "F2 C",
         "Treaty-limited withholding",
         "up"
+      ],
+      "taxed_uk_interest": [
+        "TR3 1",
+        "Taxed UK interest (after tax)",
+        "down"
       ]
     },
     "country_codes": {
@@ -165,7 +170,10 @@
         "up"
       ]
     ],
-    "capital_adjustment": null
+    "capital_adjustment": null,
+    "capital_section_pages": {
+      "unlisted_shares_and_securities": "CG3"
+    }
   },
   "references": [
     "https://assets.publishing.service.gov.uk/media/69c14d07cfa346b9d4704a8d/SA100-2026.pdf",

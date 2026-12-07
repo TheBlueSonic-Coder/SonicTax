@@ -10,13 +10,16 @@ from xml.sax.saxutils import escape
 
 import foreign_income_presentation as foreign
 from personal_tax_inputs import ARISING_BASIS_NOTE
-from return_reporting import capital_return_sections
+from cgt_db.pension_relief import ANNUAL_ALLOWANCE_NOTE
+from return_reporting import capital_return_sections, pension_relief_rows
 
 ZERO=Decimal(0)
 COMPONENTS=(('imported_uk_dividends','Imported UK company dividends'),
     ('external_uk_dividends','UK company dividends outside imports'),
     ('imported_uk_interest','Imported untaxed UK interest'),
-    ('external_uk_interest','UK interest outside imports'),
+    ('external_untaxed_uk_interest','Untaxed UK interest outside imports'),
+    ('external_taxed_uk_interest','Taxed UK interest received after tax'),
+    ('external_uk_interest','Previously saved UK interest (unclassified)'),
     ('pid','UK REIT property income distributions (PID)'),
     ('syep','Securities-lending (SYEP) income'),
     ('combined_other','PID plus SYEP subtotal'),('pid_tax','UK tax deducted from PID'))
@@ -51,6 +54,8 @@ def outstanding(report):
         items.append('Foreign tax on fund savings')
     if report.get('unmapped_foreign_lending'):
         items.append('Reporting treatment for foreign securities-lending fees')
+    if report.get('unmapped_taxed_uk_interest'):
+        items.append('Reporting box for taxed UK interest')
     if report.get('automatic_ftcr'):
         if report['calculated_credit'] is None:
             items.append('Foreign Tax Credit Relief calculation')
@@ -90,7 +95,7 @@ def capital_references(rows):
 
 def summary_pdf(report, generated_on=None):
     """Render only existing exact/rounded reporting values; accept drafts."""
-    from return_reporting import ftcr_filing_instruction, ftcr_ordering_notes, paper_box
+    from return_reporting import GIFT_AID_NOTE, ftcr_filing_instruction, ftcr_ordering_notes, gift_aid_rows, paper_box
     if report is None:raise ValueError('A supported annual return report is required.')
     metadata = report.get('metadata')
     revision = report.get('reporting_identity')
@@ -107,7 +112,7 @@ def summary_pdf(report, generated_on=None):
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.pdfgen.canvas import Canvas
     from reportlab.platypus import (SimpleDocTemplate,Paragraph,Spacer,Table,
-        TableStyle,PageBreak)
+        TableStyle,PageBreak,CondPageBreak,KeepTogether)
     import reportlab
     fonts=Path(reportlab.__file__).parent/'fonts'
     for name,filename in (('SummaryRegular','Vera.ttf'),('SummaryBold','VeraBd.ttf')):
@@ -128,7 +133,7 @@ def summary_pdf(report, generated_on=None):
         return Paragraph(escape(str(text)).replace('\n','<br/>'),styles[style])
     story=[]
     def heading(text):story.extend([Spacer(1,7),p(text,'heading')])
-    def table(headers,rows,widths,numeric=False,bold_last=False):
+    def table(headers,rows,widths,numeric=False,bold_last=False,keep_together=False):
         values=[[p(h,'white_numeric' if numeric and i else 'white') for i,h in enumerate(headers)]]
         for row_index,row in enumerate(rows):
             bold=bold_last and row_index==len(rows)-1
@@ -141,7 +146,8 @@ def summary_pdf(report, generated_on=None):
             ('RIGHTPADDING',(0,0),(-1,-1),6),('TOPPADDING',(0,0),(-1,-1),4),
             ('BOTTOMPADDING',(0,0),(-1,-1),4),
             ('LINEBELOW',(0,0),(-1,0),0.5,navy)]))
-        story.extend([item,Spacer(1,7)])
+        group = [item, Spacer(1,7)]
+        story.extend([KeepTogether(group)] if keep_together else group)
     generated_on=generated_on or date.today()
     missing=outstanding(report)
     story.extend([p('Self Assessment Tax Summary — '+label,'title'),
@@ -154,7 +160,13 @@ def summary_pdf(report, generated_on=None):
     if missing:
         story.append(p('Draft - entries requiring completion','heading'))
         story.append(p('Complete: '+'; '.join(missing)+'.','small'))
-    draft_only = report.get('liability_unavailable')
+    pension_error = report.get('pension_relief_unavailable')
+    if report.get('development_policy_draft'):
+        story.append(p('Development preview · Annual tax policy requires review', 'heading'))
+    for note in report.get('policy_qualifications', ()):
+        story.append(p(note, 'small'))
+    liability_unavailable_reason = report.get('liability_unavailable') or pension_error
+    draft_only = liability_unavailable_reason or report.get('development_policy_draft')
     story.append(p('Draft annual reporting figures. Amounts are in GBP and require review before filing.' if draft_only else
                    'A filing aid for HMRC Self Assessment. All figures are in GBP. This is not a complete or HMRC-approved return.','small'))
     heading('A. Investment figures for HMRC reporting')
@@ -167,24 +179,37 @@ def summary_pdf(report, generated_on=None):
     table(['Component','Calculation'],
         [[separated_subtotal if key=='combined_other'
            and not report['pid_includes_reviewed_lending'] else label,
-          money(report['components'].get(key))] for key,label in COMPONENTS],[400,123])
+          money(report['components'].get(key))] for key,label in COMPONENTS
+         if key != 'external_uk_interest' or report['components'].get(key) is not None],[400,123])
 
-    if not draft_only:
+    if not report.get('liability_unavailable') or pension_error:
         heading('B. Other personal income used in tax calculations')
-        labels=('Gross taxable income','Tax deducted outside imports','External UK dividends','External UK interest',
-            'Gift Aid (actual paid)','Personal pension contributions','Capital losses brought forward','Pension payment basis')
-        values=[money(r['exact']) for r in report['personal_inputs']]+[report['pension_payment_basis'] or 'Unanswered']
+        values = [(r['description'], money(r['exact'])) for r in report['personal_inputs']]
+        values[0] = ('Gross taxable income', values[0][1])
+        values.append(('Pension payment basis', report['pension_payment_basis'] or 'Unanswered'))
+        if len(values) % 2:
+            values.append(('', ''))
         table(['Calculation input','GBP','Calculation input','GBP / basis'],
-            [[labels[i],values[i],labels[i+1],values[i+1]] for i in range(0,8,2)],[165,96,165,97])
-        story.append(p('Gross taxable income combines employment, pensions and other ordinary income.','small'))
-        story.append(p('These are liability inputs, not personal return-entry instructions.','small'))
+            [list(left + right) for left, right in zip(values[::2], values[1::2], strict=True)],[165,96,165,97])
+        region = report.get('taxpayer_region')
+        if region:
+            story.append(p(f'UK tax region: {region}.', 'small'))
+        story.append(p('Gross taxable income combines employment, pensions and other ordinary income. Use your own records for the separate employment and pension income entries.', 'small'))
+        story.append(p('Use those same records to allocate the combined UK tax deducted to the applicable return entries.', 'small'))
+    if report.get('personal_reliefs'):
+        heading('Personal relief references')
+        table(['Paper reference', 'Relief', 'Calculation'],
+              [[box, label, money(value)] for box, label, value in report['personal_reliefs']], [105, 310, 108])
+        story.append(p('Check these amounts against your pension and charity records, including any one-off payments or Gift Aid elections.', 'small'))
     story.append(p('External dividends/interest are already included in the combined investment figures above, where supported. Use your own records for HMRC personal-income sections.','small'))
+    if report.get('outside_uk_interest_note'):
+        story.append(p(report['outside_uk_interest_note'], 'small'))
     for note in report['notes']:
-        if any(term in note for term in ('manual UK interest','company-versus-fund','Dividend country attribution','Imported interest needs')):
+        if any(term in note for term in ('company-versus-fund','Dividend country attribution','Imported interest needs')):
             story.append(p(note,'small'))
     story.append(p('Return entries reuse rounding: income and gains down; costs, losses, relief payments and tax paid up.','small'))
 
-    story.append(PageBreak())
+    story.append(CondPageBreak(96))
     heading('2. Foreign income details')
     if report.get('fund_classification_notes'):
         heading('Fund classification evidence')
@@ -287,17 +312,21 @@ def summary_pdf(report, generated_on=None):
     story.append(p('Non-reporting offshore fund disposal gains are income. They are excluded from the capital gains figures.','small'))
     if reference and report.get('supporting_computation_scope'):
         story.append(p('See the supporting capital gains computation with the same reference for the offshore disposal workings.', 'small'))
+    gift_restriction = (report.get('liability') or {}).get('gift_aid', {}).get('ftcr_restriction_gbp')
     details = foreign.dividend_calculations(report)
     if details:
         heading(foreign.DETAIL_TITLE)
         records(details, [128, 82, 82, 72, 78, 81])
         story.append(p(foreign.DETAIL_NOTE, 'small'))
+        if gift_restriction:
+            story.append(p(foreign.GIFT_AID_CREDIT_NOTE, 'small'))
     if report.get('ftcr_reconciliation'):
         table(['Withholding to allowable credit', 'Amount', 'Reduction'],
               [[stage, money(amount), money(reduction) if reduction is not None else '']
-               for stage, amount, reduction in report['ftcr_reconciliation']], [315, 104, 104])
+               for stage, amount, reduction in report['ftcr_reconciliation']], [315, 104, 104],
+              keep_together=bool(gift_restriction))
 
-    story.append(PageBreak())
+    story.append(CondPageBreak(175) if gift_restriction else PageBreak())
     heading('3. Capital gains')
     options, shares, unlisted, losses = capital_return_sections(report)
     def capital_value(row,count=False):
@@ -341,25 +370,44 @@ def summary_pdf(report, generated_on=None):
     story.append(p('Counts use consolidated standalone disposals. Assignment/exercise transfers and offshore income gains are excluded. The detailed capital gains computation remains a separate download.','small'))
     heading('4. Estimated tax calculation')
     if liability is None:
-        story.append(p(draft_only or 'Unavailable - complete the saved personal amounts and existing calculation requirements. The return figures above remain available as a draft.'))
+        story.append(p(liability_unavailable_reason or 'Unavailable - complete the saved personal amounts and existing calculation requirements. The return figures above remain available as a draft.'))
     else:
         tax=liability['income_tax']
         with localcontext(Context(prec=200)):
             taxable_income=sum((tax[k] for k in ('taxable_non_savings','taxable_savings','taxable_dividends','dividend_allowance_used')),ZERO)
         confirmed=choice==APPLICATION and report['approved_claim'] is not None
         provisional='' if automatic or confirmed else 'Provisional '
+        charge = liability.get('gift_aid', {}).get('additional_charge_gbp')
+        gift_charge = [['Additional Gift Aid tax charge', money(charge)]] if charge else []
         table(['Existing calculation','Calculation Ammounts'],[
             ['Total income',money(tax['total_income'])],['Personal Allowance used',money(tax['personal_allowance_used'])],
             ['Taxable income after Personal Allowance',money(taxable_income)],
             ['Income Tax before FTCR',money(liability['income_tax_before_ftcr_gbp'])],
             ['Capital Gains Tax',money(capital['cgt_gbp'])],
+            *gift_charge,
             ['Calculated FTCR claim' if automatic else 'Confirmed application FTCR' if confirmed else 'Provisionally calculated FTCR - HMRC calculation / confirmation pending',money(liability['ftcr_gbp'])],
             [provisional+'estimated total liability',money(liability['total_liability_gbp'])],
             ['Tax deducted outside imported records',money(liability['paye_gbp'])],
+            ['Tax deducted from UK interest',money(liability.get('uk_interest_tax_deducted_gbp', ZERO))],
             ['Other recognised UK tax deducted (PID)',money(liability['uk_pid_tax_deducted_gbp'])],
             [provisional+'estimated balance before payments on account',money(liability['balance_after_supported_deductions_gbp'])]],
             [365,158])
-    story.append(p('Loss and credit entries that depend on the personal calculation remain pending.' if draft_only else
+        gift = gift_aid_rows(liability)
+        pension = pension_relief_rows(liability)
+        if pension:
+            story.append(CondPageBreak(130))
+            heading('Pension relief at source')
+            table(['Pension relief figure', 'Amount'], [[label, money(value)] for label, value in pension],
+                  [365, 158], numeric=True)
+            story.append(p(ANNUAL_ALLOWANCE_NOTE, 'small'))
+        if gift:
+            story.append(CondPageBreak(145))
+            heading('Gift Aid')
+            story.append(p(GIFT_AID_NOTE, 'small'))
+            table(['Gift Aid figure', 'Amount'], [[label, money(value)] for label, value in gift],
+                  [365,158], numeric=True)
+    story.append(p('Loss and credit entries that depend on the personal calculation remain pending.' if liability_unavailable_reason else
+                   'Development preview. Use a reviewed annual policy for filing figures.' if draft_only else
         'These are existing exact-ledger estimates, displayed to pennies, not HMRC final liability. Payments on account, National Insurance and other unsupported charges/reliefs are excluded. Retained history/coverage qualifications still apply.','small'))
     output=BytesIO()
     def footer(canvas,doc):

@@ -19,6 +19,7 @@ _ROOT = Path(__file__).with_name('annual_policies')
 _RESOURCE_NAME = re.compile(r'(liability|reporting)-([0-9]{4})\.json')
 _FIELDS = ('component', 'tax_year_start', 'model_version', 'values')
 _LEGACY_FIELDS = {'schema_version', 'revision_id', 'content_sha256', 'provenance_sha256', 'evidence'}
+REVIEWED_YEARS = {'liability': (2023, 2024, 2025, 2026), 'reporting': (2023, 2024, 2025)}
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,15 @@ def normalise_definition(raw, component=None, year=None):
             legacy_references = legacy_references or nested_refs
     else:
         legacy_urls = values.pop('form_urls', [])
+        if start in REVIEWED_YEARS['reporting']:
+            # Older portable editions used one capital page and omitted taxed UK interest.
+            # Interpret those definitions using the printed pages of their own edition.
+            if values.get('capital_page') == 'CG2':
+                exceptions = ({'other_property_assets_and_gains': 'CG1'} if start == 2023
+                              else {'unlisted_shares_and_securities': 'CG3'})
+                values.setdefault('capital_section_pages', exceptions)
+            if isinstance(values.get('entries'), dict):
+                values['entries'].setdefault('taxed_uk_interest', ['TR3 1', 'Taxed UK interest (after tax)', 'down'])
         capital = values.get('sa108')
         if isinstance(capital, dict):
             _remove_derived(capital, sa108_edition(start))
@@ -132,7 +142,11 @@ def _read_resources():
     for path in sorted(_ROOT.glob('*.json')):
         match = _RESOURCE_NAME.fullmatch(path.name)
         if match:
-            resources[match[1], int(match[2])] = path.read_bytes()
+            try:
+                resources[match[1], int(match[2])] = path.read_bytes()
+            except OSError:
+                # Unreadable resources are unavailable independently of the other years.
+                continue
     return MappingProxyType(resources)
 
 
