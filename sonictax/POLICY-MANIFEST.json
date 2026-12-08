@@ -1,0 +1,20 @@
+{
+  "format_version": 1,
+  "files": {
+    "liability-2023.active.json": "1f59c059a830d5e62bee99a548cbea74a0431d543956126c7e8aac9e2a239eee",
+    "liability-2023.json": "8c030803037ab80c56a6985e81a793282054160d3c539841f4939ab06f9a1692",
+    "liability-2024.active.json": "39fb43aa2ca68859418617cc38f6fce87ee7eb854e0f5972f000a8ace2ec3041",
+    "liability-2024.json": "7cb31480d2045899bdf6704c211f94678fdc0fe7751ff845c18b915cf7c23029",
+    "liability-2025.active.json": "09dd20c13822bae4b230f8733003465eca6613299337adec95b305aca56ef74a",
+    "liability-2025.json": "99c8b1b6264c817da4105a6b090d3f546948ecf54ba3c3e8ce29e7191a28e8e3",
+    "liability-2026.active.json": "b0e6f3cfbe558e421e13af9780d2d6204eee77cc0806440d0e83cbf2f369067c",
+    "liability-2026.json": "472236722cbe9efa5ce05873bf0b9a396e0e4199d66a17c7ecc17836db2f0953",
+    "reporting-2023.active.json": "4cb4378169e8bb4d1aceb400501ef075e8e2fa7e56e9e2ddde5b6bf67f99fae7",
+    "reporting-2023.json": "7c254639fdaf9814a688ad205d7d0afa897e40128deb2899d31af4cc33c5d9b3",
+    "reporting-2024.active.json": "250a8b8d32ff5b63224eecae1ea108956172839aeba1bae32d9763c0cb28db8c",
+    "reporting-2024.json": "68c327ba5502498a993439f53e6d1b5350dc52a94b1c8ff74fa113e9d7450d02",
+    "reporting-2025.active.json": "1570991bbefcaa9dc5e81027c63e018ae3faa2e9756bfc21ec7d31db5fc3668f",
+    "reporting-2025.json": "ece4be0990bafa0daa2f05d20b4cb04e9b878ef5e040532905f7ac3b7acabde3",
+    "reporting-2026.active.json": "df7e11106da38e15e4b7480161cd5122e66f4306ad5dd1cf69950132c527427b"
+  }
+}

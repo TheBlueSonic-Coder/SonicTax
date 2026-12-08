@@ -390,11 +390,68 @@ _ANNUAL_CATALOGUE_PREDECESSORS = {
 }
 
 
+# Annual policy discovery, reporting and model guards audited against 2926bae.
+_ANNUAL_MAINTENANCE_PREDECESSORS = {
+    'cgt_db/annual_liability.py': {
+        '69b9e0649057da8bf2942786728ab58d4bf55cada281cd5c43f507ddc504c5a5':
+            '2c20073c114cdcb22d5e4311f951c9991d93483aa4d94705b5a41b5153862fc0',
+        '93f08f7d30622fff5b17d52ea5d82d6e70e1584de042f709ebd1f606920de4fe':
+            '3b7ea360d9f86fb7109d0bc450bbf8e0048c82b32e830dca7bf6020fa55d57c0',
+    },
+    'cgt_db/income_tax_baseline.py': {
+        '6cd74d7f69377c5a205a09249b25efcc2679b26f012b09e1a48ab5fcc92eadab':
+            '31d1a322fbd8a2a2b591a6d8718c3bff036dbbcaeb9da41584a9342ec78ab135',
+        '4c6c4819ef2de34e093bbba340aee6597b1d9ca625d3970683c6ffa42a05b997':
+            '0b5b2b11436e5fc8d1b57dee0e250f97a1a931f189b190cef2803eff728f6bfb',
+    },
+    'cgt_db/tax_policy.py': {
+        '23729da30d86f3a27e922f75554f7f301e15347d7ec7e7f8e7e99992bfbd58aa':
+            '0186f46bf7bd866267ad6b68cdb3faceaf14c47fa8f3d8124be1bb03abeac9ab',
+        '99e6517ebabca0ece2508735239a3f62f87d0fe5e94254b1446d97ee92c8d0a8':
+            '74cb723eb0ded42540f1530ec0e654b759805d4764e4806c744e8661196db5cc',
+    },
+    'cgt_db/tax_policy_store.py': {
+        'c9601409f4c0fa2e34984e87aebc8ff19940553319e45c4ea551ee4e474cbe85':
+            'f7138627254b146c1ab0e1562e10559ec27834201ab70e71ad6308131b259e71',
+        '3619e481aa91b0e907827c2951af36f73b0b44e7fbd3b31a71ace9da616ccc9f':
+            'd82d17aeeee257984e5246eac0ef23bdd0a28f4823bf126df479e135a7fae7e1',
+    },
+    'cgt_matching/annual_policy_data.py': {
+        'fab8a8db8f56e825b629eaa4646cbd947e9bb0ef33ea2f7494bdf995a0396d0f':
+            '9d478a7b37c6758a54c693538516a61295e2ad345c707bbc1e22a870c64c05c4',
+        '84f1ace7b998c747d27a348659d178739bf74f67392b96f4409d9883bb5a233c':
+            '951d76f7344b3df1e3a1a2b58caa1697437a2dad585eea7dbcddb3e124cf0e68',
+    },
+    'cgt_matching/annual_return_policy.py': {
+        '737627ec7b79f68ea935e361b199148d4ba1f517206fc8447631e6ffae6e4645':
+            '6e41d45d6f84ef1641a76dac41b7fa76179888f915b1c1ab864a39944ad6d8af',
+        '736f1b8462a2f39d6491b383fec8da06dfd66fd1da1424c23a70ee46c0d4ce54':
+            '0415b961f1874909ba637b3f11070bbfe3d91ecee904bf3efa6c5c66cd837ebc',
+    },
+    'cgt_matching/annual_runner.py': {
+        '9edccbab14355d52525da598b9cb1b47b0e615c7e9fbac33d9a69a689a775482':
+            'f5d015249ee91122a9c33282c11d15b229fd34e6575b2cd7e1c719e0ff18f27f',
+        '1d6402fe578564905982b31a110753c7dbf7f79271c43b847816b6f2618d4165':
+            '90af0c912018e11cddeef44f299ff0fe070d0335748dee92f5a62d6c4afc9d59',
+    },
+    'cgt_matching/sa108_reporting.py': {
+        'e81ffb745898b06c4dd7fe4a0e95902912865741aa6bd9797cecf31eac645a71':
+            'c60a0678d6f99b151cbbe6f8a3e17b78372e7041d82dac86c55b7bf5d33be1be',
+        '34da810e7f6f3ee7b47fc0929e1dc070312ede4f16fbcf63b15123e088818bd6':
+            '1070c24355ec7ee16c200fc950cc32bbf055fa0b07cac518032f18642d1b41d3',
+    },
+}
+
+
 def _previous_code_manifests(code_hashes):
     candidates = []
-    if all(code_hashes.get(path) in versions for path, versions in _ANNUAL_CATALOGUE_PREDECESSORS.items()):
+    if all(code_hashes.get(path) in versions for path, versions in _ANNUAL_MAINTENANCE_PREDECESSORS.items()):
         candidates.append(code_hashes | {path: versions[code_hashes[path]]
-                                         for path, versions in _ANNUAL_CATALOGUE_PREDECESSORS.items()})
+                                         for path, versions in _ANNUAL_MAINTENANCE_PREDECESSORS.items()})
+    for candidate in (code_hashes, *candidates):
+        if all(candidate.get(path) in versions for path, versions in _ANNUAL_CATALOGUE_PREDECESSORS.items()):
+            candidates.append(candidate | {path: versions[candidate[path]]
+                                           for path, versions in _ANNUAL_CATALOGUE_PREDECESSORS.items()})
     for candidate in (code_hashes, *candidates):
         if all(candidate.get(path) in versions for path, versions in _PENSION_RELIEF_PREDECESSORS.items()):
             previous = {path: _PENSION_RELIEF_PREDECESSORS.get(path, {}).get(digest, digest)

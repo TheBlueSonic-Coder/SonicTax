@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 from .tax_policy import LiabilityPolicy, liability_policy, parse_liability_values
-from cgt_matching.annual_policy_data import bundled_document, read_policy_json, verify_bundled_resource
+from cgt_matching.annual_policy_data import bundled_document, read_policy_json
 
 
 FILE_NAME = 'tax-year-policies.json'
@@ -78,7 +78,6 @@ def _read_legacy_override(path, year):
 def resolve_liability(directory, year):
     """Resolve a bundled policy or its existing version 1 override."""
     built_in = liability_policy(year)
-    verify_bundled_resource('liability', year)
     override = legacy_liability_override(directory, year)
     if override is not None:
         if override.values.cgt_change != built_in.cgt_change:

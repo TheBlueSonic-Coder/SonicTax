@@ -15,11 +15,14 @@ from .runner import _no_number, _object
 MODELS = {'liability': 'arising-basis-v1', 'reporting': 'sa-paper-v1'}
 SUPPORTED_SCOPE = {'regions': ['England', 'Wales', 'Northern Ireland'],
                    'residence_basis': 'UK resident \u2014 arising basis'}
+POLICY_DIRECTORY = 'cgt_matching/annual_policies'
 _ROOT = Path(__file__).with_name('annual_policies')
-_RESOURCE_NAME = re.compile(r'(liability|reporting)-([0-9]{4})\.json')
+_RESOURCE_NAME = re.compile(r'(liability|reporting)-([0-9]{4})(?:-r([1-9][0-9]{0,8}))?\.json')
+_ACTIVATION_NAME = re.compile(r'(liability|reporting)-([0-9]{4})\.active\.json')
+MAX_POLICY_BYTES = 128 * 1024
 _FIELDS = ('component', 'tax_year_start', 'model_version', 'values')
 _LEGACY_FIELDS = {'schema_version', 'revision_id', 'content_sha256', 'provenance_sha256', 'evidence'}
-REVIEWED_YEARS = {'liability': (2023, 2024, 2025, 2026), 'reporting': (2023, 2024, 2025)}
+LEGACY_REPORTING_YEARS = (2023, 2024, 2025)
 
 
 @dataclass(frozen=True)
@@ -28,6 +31,124 @@ class PolicyIdentity:
     tax_year_start: int
     model_version: str
     sha256: str
+
+
+@dataclass(frozen=True)
+class Publication:
+    sha256: str
+    review: str
+    qualification: str = ''
+
+
+@dataclass(frozen=True)
+class Activation:
+    selected: int | None
+    publications: dict[int, Publication]
+    pending: str = ''
+
+
+def policy_resource_name(name):
+    """Return the component, year and revision (None for an activation)."""
+    if match := _RESOURCE_NAME.fullmatch(name):
+        return match[1], int(match[2]), int(match[3] or 1)
+    if match := _ACTIVATION_NAME.fullmatch(name):
+        return match[1], int(match[2]), None
+    return None
+
+
+def activation_name(component, year):
+    return f'{component}-{year}.active.json'
+
+
+def matches_publication(filename, raw, expected):
+    if sha256(raw).hexdigest() == expected:
+        return True
+    # Git historically checked out the flat revision-1 assets with CRLF on
+    # Windows. Permit only that exact conversion of their reviewed LF bytes.
+    identity = policy_resource_name(filename)
+    if identity is None or filename != f'{identity[0]}-{identity[1]}.json':
+        return False
+    lf = raw.replace(b'\r\n', b'\n')
+    return lf.replace(b'\n', b'\r\n') == raw and sha256(lf).hexdigest() == expected
+
+
+def read_activation(raw):
+    data = read_policy_json(raw)
+    require_fields(data, ('format_version', 'selected', 'publications', 'pending'), 'Policy activation')
+    selected, publications, pending = data['selected'], data['publications'], data['pending']
+    if (type(data['format_version']) is not int or data['format_version'] != 1
+            or not isinstance(publications, dict) or not isinstance(pending, str)):
+        raise ValueError('Unsupported annual policy activation format.')
+    approved = {}
+    for revision, item in publications.items():
+        require_fields(item, ('sha256', 'review', 'qualification'), 'Policy publication')
+        if (not re.fullmatch(r'[1-9][0-9]{0,8}', revision)
+                or not all(isinstance(value, str) for value in item.values())
+                or not re.fullmatch(r'[0-9a-f]{64}', item['sha256']) or not item['review'].strip()):
+            raise ValueError('Invalid annual policy publication.')
+        approved[int(revision)] = Publication(**item)
+    if selected is None:
+        if not pending.strip():
+            raise ValueError('A policy activation without a selected revision needs a pending reason.')
+    elif type(selected) is not int or selected not in approved or pending:
+        raise ValueError('The selected annual policy revision has no publication or conflicts with its pending state.')
+    return Activation(selected, approved, pending)
+
+
+class Catalogue:
+    def __init__(self, files):
+        self.files = MappingProxyType(dict(files))
+        self.revisions = {}
+        self.activations = {}
+        self.errors = {}
+        for filename, raw in self.files.items():
+            identity = policy_resource_name(filename)
+            if identity is None:
+                continue
+            component, year, revision = identity
+            key = component, year
+            try:
+                if not 2008 <= year <= 9998 or len(raw) > MAX_POLICY_BYTES:
+                    raise ValueError('Policy resource year or file size is outside the supported range.')
+                if revision is None:
+                    self.activations[key] = read_activation(raw)
+                elif identity in self.revisions:
+                    raise ValueError(f'Duplicate definition for revision {revision}.')
+                else:
+                    self.revisions[identity] = filename
+            except (ValueError, UnicodeError) as error:
+                self.errors[key] = f'{filename}: {error}'
+
+    def filename(self, component, year, revision):
+        if error := self.errors.get((component, year)):
+            raise ValueError(error)
+        name = self.revisions.get((component, year, revision))
+        if name is None:
+            raise FileNotFoundError(f'{component} {year} revision {revision} is missing from the policy catalogue.')
+        return name
+
+    def approved_bytes(self, component, year, revision):
+        name = self.filename(component, year, revision)
+        activation = self.activations.get((component, year))
+        publication = activation.publications.get(revision) if activation is not None else None
+        if publication is None or not matches_publication(name, self.files[name], publication.sha256):
+            raise ValueError(f'The bytes for {name} do not match an approved publication.')
+        return self.files[name]
+
+    def document(self, component, year, revision):
+        return normalise_definition(read_policy_json(self.approved_bytes(component, year, revision)), component, year)
+
+    def selected(self, component, year):
+        if error := self.errors.get((component, year)):
+            raise ValueError(error)
+        selection = self.activations.get((component, year))
+        if selection is None or selection.selected is None:
+            raise ValueError(selection.pending if selection else 'No annual policy publication is active for this tax year.')
+        return selection.selected
+
+    def years(self, component):
+        return tuple(sorted({key[1] for key in (*self.revisions, *self.activations, *self.errors)
+                             if key[0] == component}))
 
 
 def _digest(value):
@@ -96,7 +217,7 @@ def normalise_definition(raw, component=None, year=None):
             legacy_references = legacy_references or nested_refs
     else:
         legacy_urls = values.pop('form_urls', [])
-        if start in REVIEWED_YEARS['reporting']:
+        if start in LEGACY_REPORTING_YEARS:
             # Older portable editions used one capital page and omitted taxed UK interest.
             # Interpret those definitions using the printed pages of their own edition.
             if values.get('capital_page') == 'CG2':
@@ -137,29 +258,69 @@ def parse_policy_definition(payload, component=None, year=None):
     return definition_parts(normalise_definition(read_policy_json(payload), component, year))
 
 
-def _read_resources():
-    resources = {}
-    for path in sorted(_ROOT.glob('*.json')):
-        match = _RESOURCE_NAME.fullmatch(path.name)
-        if match:
+def read_catalogue(root):
+    files, unreadable = {}, {}
+    for path in sorted(root.glob('*.json')):
+        if identity := policy_resource_name(path.name):
             try:
-                resources[match[1], int(match[2])] = path.read_bytes()
+                with path.open('rb') as stream:
+                    files[path.name] = stream.read(MAX_POLICY_BYTES + 1)
             except OSError:
-                # Unreadable resources are unavailable independently of the other years.
-                continue
-    return MappingProxyType(resources)
+                unreadable[identity[:2]] = f'{path.name}: annual policy resource could not be read.'
+    catalogue = Catalogue(files)
+    catalogue.errors.update(unreadable)
+    return catalogue
 
 
-_RESOURCES = _read_resources()
-_RESOURCE_HASHES = MappingProxyType({key: sha256(data).hexdigest() for key, data in _RESOURCES.items()})
+CATALOGUE = read_catalogue(_ROOT)
+
+
+def catalogue_status(component, year):
+    key = component, year
+    if error := CATALOGUE.errors.get(key):
+        return 'Unsupported or incompatible', error
+    selection = CATALOGUE.activations.get(key)
+    if selection is None:
+        detail = ('No reviewed publication is active for this tax year.'
+                  if year in CATALOGUE.years(component) else '')
+        return 'Not yet available', detail
+    if selection.selected is None:
+        return 'Not yet available', selection.pending
+    revision = selection.selected
+    try:
+        CATALOGUE.approved_bytes(component, year, revision)
+    except FileNotFoundError as error:
+        return 'Missing', str(error)
+    except ValueError as error:
+        return 'Unsupported or incompatible', str(error)
+    return 'Unsupported or incompatible', ''
+
+
+def bundled_publication(component, year):
+    selection = CATALOGUE.activations.get((component, year))
+    if selection is None or selection.selected is None:
+        return None, None
+    return selection.selected, selection.publications[selection.selected]
+
+
+def catalogue_years():
+    return sorted({year for kind in MODELS for year in CATALOGUE.years(kind)})
 
 
 def bundled_years(component):
-    return tuple(year for kind, year in _RESOURCES if kind == component)
+    return tuple(year for (kind, year), activation in CATALOGUE.activations.items()
+                 if kind == component and activation.selected is not None)
 
 
 def bundled_document(component, year):
-    return normalise_definition(read_policy_json(_RESOURCES[component, year]), component, year)
+    return CATALOGUE.document(component, year, CATALOGUE.selected(component, year))
+
+
+def published_revision(component, year, revision):
+    """Load the exact published definition for historical replay."""
+    document = CATALOGUE.document(component, year, revision)
+    _verify_files(activation_name(component, year), CATALOGUE.filename(component, year, revision))
+    return document
 
 
 def bundled_policy(component, year):
@@ -171,20 +332,24 @@ def load_bundled_policies(component, load):
     for year in bundled_years(component):
         try:
             policies[year] = load(year)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OSError):
             # An incompatible year must not prevent other policies or investment calculations from loading.
             continue
     return policies
 
 
 def verify_bundled_resource(component, year):
-    expected = _RESOURCE_HASHES.get((component, year))
-    if expected is None:
-        return
-    path = _ROOT / f'{component}-{year}.json'
-    try:
-        actual = sha256(path.read_bytes()).hexdigest()
-    except OSError as error:
-        raise ValueError('A bundled annual policy resource is unavailable') from error
-    if actual != expected:
-        raise ValueError('Bundled annual policy resources changed while SonicTax was running')
+    if year in bundled_years(component):
+        revision = CATALOGUE.selected(component, year)
+        _verify_files(activation_name(component, year), CATALOGUE.filename(component, year, revision))
+
+
+def _verify_files(*names):
+    for name in names:
+        try:
+            with (_ROOT / name).open('rb') as stream:
+                actual = stream.read(MAX_POLICY_BYTES + 1)
+        except OSError as error:
+            raise ValueError('A bundled annual policy resource is unavailable') from error
+        if actual != CATALOGUE.files[name]:
+            raise ValueError('Bundled annual policy resources changed while SonicTax was running')

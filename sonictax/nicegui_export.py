@@ -734,6 +734,9 @@ def return_view(model, review_targets=None, open_review=None, navigate=None):
         missing = 'Pending' if report.get('scoped_partial') else 'Unavailable'
         ui.label('SA100 · Investment income').classes('pilot-heading pilot-return-heading').props('role=heading aria-level=3')
         _return_box_table(report['sa100'], 'return-sa100', missing)
+        if report.get('personal_reliefs'):
+            rows_table([{'SA100': box.removeprefix('SA100 '), 'Description': label, 'Exact amount': money(value)}
+                        for box, label, value in report['personal_reliefs']]).mark('return-sa100-reliefs')
         ui.label('SA106 · Foreign income and offshore gains').classes(
             'pilot-heading pilot-return-heading').props('role=heading aria-level=3')
         _return_box_table([row for row in report['sa106'] if not lending or row['box'] != lending[0]],
@@ -760,7 +763,7 @@ def return_view(model, review_targets=None, open_review=None, navigate=None):
                 _return_box_table(rows, marker, missing)
         if report['countries']:
             ui.label(foreign.DIVIDEND_TITLE).classes('pilot-strong')
-            ui.label(foreign.DIVIDEND_NOTE).classes('pilot-caption')
+            ui.label(foreign.dividend_note(report)).classes('pilot-caption')
             rows, total = foreign.dividend_filing(report)
             rows_table(rows, right_aligned=[key for key in rows[0] if key.endswith('£')]).props(
                 'wrap-cells').mark('return-dividend-entries')
@@ -772,7 +775,7 @@ def return_view(model, review_targets=None, open_review=None, navigate=None):
                     rows_table(details, right_aligned=tuple(details[0])[1:]).props('wrap-cells').mark('return-ftcr-groups')
                     ui.label(foreign.DETAIL_NOTE).classes('pilot-caption')
                     if (report.get('liability') or {}).get('gift_aid', {}).get('ftcr_restriction_gbp'):
-                        ui.label(foreign.GIFT_AID_CREDIT_NOTE).classes('pilot-caption')
+                        ui.label(foreign.gift_aid_credit_note(report)).classes('pilot-caption')
         if report['foreign_interest']:
             ui.label('Foreign savings income').classes('pilot-strong')
             rows_table([{'Country': r['name'], 'HMRC code': r['hmrc_code'] or 'Unavailable',

@@ -5,8 +5,9 @@ import re
 from types import MappingProxyType
 from typing import Mapping
 
-from .annual_policy_data import (PolicyIdentity, bundled_document, bundled_years, definition_parts, load_bundled_policies,
-                                 require_fields, string_list, verify_bundled_resource)
+from .annual_policy_data import (LEGACY_REPORTING_YEARS, PolicyIdentity, bundled_document, bundled_years,
+                                 definition_parts, load_bundled_policies, require_fields, string_list,
+                                 verify_bundled_resource)
 from .sa108_reporting import SA108_CATEGORIES, Sa108TaxYearPolicy, sa108_from_definition
 
 
@@ -17,6 +18,12 @@ _REQUIRED_ENTRIES = (
 )
 CAPITAL_FIELDS = ('disposal_count', 'gross_proceeds_gbp', 'allowable_costs_gbp',
                   'gross_gains_gbp', 'gross_losses_gbp')
+_LEGACY_FILING = {
+    'personal_reliefs': {'pension': 'TR4 1', 'gift_aid': 'TR4 5'},
+    'foreign_dividends': {'claim': 'F3 E', 'taxable': 'F3 F',
+                          'total': ['F3 6', 'Total taxable foreign dividends']},
+    'fund_savings': {'gross': 'F2 B', 'taxable': 'F3 F'},
+}
 
 
 @dataclass(frozen=True)
@@ -34,6 +41,8 @@ class ReturnPolicy:
     capital_loss_rows: tuple[tuple[str, str], ...]
     capital_adjustment: tuple[str, str, str] | None
     capital: Sa108TaxYearPolicy
+    filing: Mapping
+    explicit_filing: bool
 
     def page_for(self, category):
         return self.capital_section_pages.get(category, self.capital_page)
@@ -49,7 +58,61 @@ def _row(values, count):
 
 def _load_return_policy(year):
     document = bundled_document('reporting', year)
-    return return_from_definition(*definition_parts(document), references=document.get('references', ()))
+    result = return_from_definition(*definition_parts(document), references=document.get('references', ()))
+    validate_sa108_references(result)
+    return result
+
+
+def filing_definition(policy):
+    """Editable JSON for the filing layout, including layouts of legacy definitions."""
+    result = {name: dict(group) if group is not None else None for name, group in policy.filing.items()}
+    if result['foreign_dividends'] is not None:
+        result['foreign_dividends']['total'] = list(result['foreign_dividends']['total'])
+    return result
+
+
+def capital_policy_mismatch(liability, reporting):
+    if liability is None or reporting is None:
+        return ''
+    if liability.annual_exemption != reporting.capital.annual_exempt_amount_individual:
+        return 'The liability and reporting policies have different individual CGT exemptions.'
+    if liability.cgt_change != reporting.capital.rate_change_review_from:
+        return 'The liability and reporting policies have different CGT rate-change dates.'
+    return ''
+
+
+def _box(value, pattern):
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+        raise ValueError('Unsupported annual filing box or column.')
+    return value
+
+
+def _filing_layout(raw, entry_boxes):
+    require_fields(raw, _LEGACY_FILING, 'Annual filing layout')
+    layout = {}
+    patterns = {'personal_reliefs': r'TR[0-9]+ [0-9]+',
+                'foreign_dividends': r'F[0-9]+ [A-Z]', 'fund_savings': r'F[0-9]+ [A-Z]'}
+    for name, pattern in patterns.items():
+        group = raw[name]
+        if group is None:
+            layout[name] = None
+            continue
+        require_fields(group, _LEGACY_FILING[name], name)
+        boxes = {field: _box(value, pattern) for field, value in group.items() if field != 'total'}
+        if len(set(boxes.values())) != len(boxes):
+            raise ValueError('Conflicting annual filing boxes or columns.')
+        if name == 'personal_reliefs' and set(boxes.values()) & set(entry_boxes):
+            raise ValueError('Personal reliefs conflict with other SA100 entries.')
+        if name == 'foreign_dividends':
+            if set(boxes.values()) & set(entry_boxes):
+                raise ValueError('Dividend claim or taxable columns conflict with other SA106 entries.')
+            total, label = string_list(group['total'], 'foreign dividend total', count=2)
+            _box(total, r'F[0-9]+ [0-9]+')
+            if total in entry_boxes:
+                raise ValueError('The foreign dividend total conflicts with another SA106 entry.')
+            boxes['total'] = total, label
+        layout[name] = MappingProxyType(boxes)
+    return MappingProxyType(layout)
 
 
 def return_from_definition(identity, values, *, references=()):
@@ -58,6 +121,8 @@ def return_from_definition(identity, values, *, references=()):
                              'capital_fields', 'capital_loss_rows', 'capital_adjustment')
     if 'capital_section_pages' in values:
         required += ('capital_section_pages',)
+    if 'filing' in values or identity.tax_year_start not in LEGACY_REPORTING_YEARS:
+        required += ('filing',)
     require_fields(values, required, 'Return policy')
     capital = sa108_from_definition(identity, values)
     legacy_lending = values['pid_includes_reviewed_lending']
@@ -73,7 +138,7 @@ def return_from_definition(identity, values, *, references=()):
                if key != 'foreign_lending' or value is not None}
     # Existing portable definitions predate this entry. These editions of
     # SA100 all use TR3 box 1 for the net amount of taxed UK interest.
-    if identity.tax_year_start in (2023, 2024, 2025):
+    if identity.tax_year_start in LEGACY_REPORTING_YEARS:
         entries.setdefault('taxed_uk_interest', ('TR3 1', 'Taxed UK interest (after tax)', 'down'))
     # Repeated boxes represent claim states, grouping views or distinct SA106 tables.
     independent_boxes = [row[0] for key, row in entries.items()
@@ -112,12 +177,15 @@ def return_from_definition(identity, values, *, references=()):
     if (raw_adjustment is None) != (capital.rate_change_adjustment_box is None):
         raise ValueError('Capital adjustment disagrees with form boxes')
     adjustment = _row(raw_adjustment, 3) if raw_adjustment is not None else None
+    if adjustment is not None and identity.tax_year_start != 2024:
+        raise ValueError('This reporting model supports the calculated CGT rate adjustment only for 2024/25.')
+    historic_layout = _LEGACY_FILING
+    if tuple(entries[key][0] for key in ('foreign_dividends', 'treaty_tax', 'ftcr')) != ('F2 B', 'F2 C', 'F1 2'):
+        historic_layout = _LEGACY_FILING | {'foreign_dividends': None}
+    filing = _filing_layout(values.get('filing', historic_layout), independent_boxes)
     return ReturnPolicy(identity, tuple(references), MappingProxyType(entries), MappingProxyType(countries),
                         legacy_lending, description, dds, page, MappingProxyType(pages.copy()), MappingProxyType(capital_fields),
-                        losses, adjustment, capital)
-
-
-RETURN_POLICIES = MappingProxyType(load_bundled_policies('reporting', _load_return_policy))
+                        losses, adjustment, capital, filing, 'filing' in values)
 
 
 def resolve_return_policy(year):
@@ -141,3 +209,6 @@ def validate_sa108_references(policy):
         if edition is not None and int(edition[0]) != policy.capital.tax_year_start + 1:
             raise ValueError('The selected reporting policy cites an SA108 form or notes for a different tax year. '
                              'Annual return figures require the applicable edition.')
+
+
+RETURN_POLICIES = MappingProxyType(load_bundled_policies('reporting', _load_return_policy))

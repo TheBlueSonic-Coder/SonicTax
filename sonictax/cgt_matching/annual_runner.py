@@ -25,7 +25,7 @@ from .option_reporting import adapt_option_schedule, option_audit_gbp
 from .share_aggregation import aggregate_listed_shares, aggregate_unlisted_shares
 from .option_aggregation import aggregate_standalone_options
 from .annual_reporting import aggregate_annual_sa108
-from .annual_return_policy import resolve_return_policy
+from .annual_return_policy import capital_policy_mismatch, resolve_return_policy
 from .annual_policy_data import verify_bundled_resource
 from cgt_db.cash_ledger import read_cash_ledger
 from cgt_db.income_fx import convert_income_events, read_ibkr_cash_rates, cash_fx_date_reviews
@@ -38,6 +38,8 @@ from cgt_db.annual_income import aggregate_annual_investment_income
 from cgt_db.income_reporting import IncomeReportingDecision
 from cgt_db.personal_inputs import load_reviewed_personal_inputs, personal_income_view
 from cgt_db.annual_liability import load_liability_inputs, calculate_liability, load_claim_approval
+from cgt_db.tax_policy import historical_liability_policy, liability_policy
+from cgt_db.tax_policy_store import ResolvedLiability
 
 
 ZERO = Decimal(0)
@@ -264,6 +266,12 @@ def run_annual(inputs, tax_year, fx_method='ibkr_trade_date', allow_partial_hist
         raise RunnerError('FTCR approval requires reviewed liability inputs')
     personal = load_reviewed_personal_inputs(paths['personal_inputs'], tax_year) if 'personal_inputs' in paths else None
     reporting = resolve_return_policy(tax_year)
+    liability_rates = liability_policy(tax_year) if 'liability_inputs' in paths else None
+    if mismatch := capital_policy_mismatch(liability_rates, reporting):
+        raise RunnerError(mismatch)
+    if 'ftcr_claim_approval' in paths and liability_rates != historical_liability_policy(tax_year, 1):
+        raise RunnerError('This historical FTCR approval requires the original reviewed liability policy. '
+                          'Recalculate with the revised policy and reconfirm the claim through Export.')
     capital_mapping = reporting.capital
     request = load_reviewed_inputs(paths['share_inputs'], paths['share_database'])
     if request.disposals_through != date(tax_year + 1, 4, 5):
@@ -526,7 +534,7 @@ def run_annual(inputs, tax_year, fx_method='ibkr_trade_date', allow_partial_hist
             raise RunnerError('Liability requires daily IBKR FX, bound SYEP agreement and complete capital reporting inputs')
         settings = load_liability_inputs(paths['liability_inputs'],tax_year)
         liability, hs263 = calculate_liability(personal,income,
-            share_rows+writer_rows+holder_rows,oig_rows,settings)
+            share_rows+writer_rows+holder_rows,oig_rows,settings,policy=liability_rates)
         claim = None
         if 'ftcr_claim_approval' in paths:
             decision_hash = hashlib.sha256(json.dumps(pack(decisions),sort_keys=True,
@@ -585,6 +593,8 @@ def run_annual(inputs, tax_year, fx_method='ibkr_trade_date', allow_partial_hist
     if _code_hashes() != code_hashes:
         raise RunnerError('Application source changed during calculation')
     verify_bundled_resource('reporting', tax_year)
+    if liability_rates is not None:
+        verify_bundled_resource('liability', tax_year)
     provenance = {'input_hashes': {name: _hash(path) for name, path in sorted(paths.items())},
         'annual_inputs_sha256': _hash(inputs), 'source_code_sha256': code_hashes,
         'reporting_policy_identity': asdict(reporting.identity),
@@ -593,6 +603,8 @@ def run_annual(inputs, tax_year, fx_method='ibkr_trade_date', allow_partial_hist
         'writer_attribution': 'Grant tax year, including subsequent resolution evidence; resolution-date cash is not a second disposal',
         'income_fx_dates': 'Original cash event dates; only explicit source-bound FX date reviews override the rate date',
         'cash_fx_date_reviews': tuple(asdict(item) for item in date_reviews)}
+    if liability_rates is not None:
+        provenance['liability_policy_sha256'] = ResolvedLiability(liability_rates).snapshot()['sha256']
     return summary, audit, tables, provenance
 
 

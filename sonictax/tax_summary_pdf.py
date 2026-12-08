@@ -11,7 +11,7 @@ from xml.sax.saxutils import escape
 import foreign_income_presentation as foreign
 from personal_tax_inputs import ARISING_BASIS_NOTE
 from cgt_db.pension_relief import ANNUAL_ALLOWANCE_NOTE
-from return_reporting import capital_return_sections, pension_relief_rows
+from return_reporting import capital_return_sections, ftcr_box_label, pension_relief_rows
 
 ZERO=Decimal(0)
 COMPONENTS=(('imported_uk_dividends','Imported UK company dividends'),
@@ -79,7 +79,7 @@ def outstanding(report):
     return list(dict.fromkeys(items))
 
 
-def capital_references(rows):
+def capital_references(rows, *, full_page_references=False):
     boxes = [row['box'].split(' ', 1)[1] for row in rows]
     runs = []
     for box in boxes:
@@ -90,7 +90,8 @@ def capital_references(rows):
     ranges = [run[0] if len(run) == 1 else f'{run[0]}-{run[-1]}' for run in runs]
     group = ' and '.join((', '.join(ranges[:-1]), ranges[-1])) if len(ranges) > 1 else ranges[0]
     labels = ('Disposals', 'Proceeds', 'Costs', 'Gains', 'Losses')
-    return group, '; '.join(f'{label} {box}' for label, box in zip(labels, boxes, strict=True))
+    details = [row['box'] for row in rows] if full_page_references else boxes
+    return group, '; '.join(f'{label} {box}' for label, box in zip(labels, details, strict=True))
 
 
 def summary_pdf(report, generated_on=None):
@@ -103,7 +104,7 @@ def summary_pdf(report, generated_on=None):
         raise ValueError('The return report metadata does not match its tax year.')
     entries = report['reporting_entries']
     ftcr_box = entries['ftcr'][0]
-    claim_label = 'box 2' if ftcr_box == 'F1 2' else paper_box(ftcr_box)
+    claim_label = ftcr_box_label(ftcr_box)
     label=metadata['year_label']
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
@@ -207,7 +208,10 @@ def summary_pdf(report, generated_on=None):
     for note in report['notes']:
         if any(term in note for term in ('company-versus-fund','Dividend country attribution','Imported interest needs')):
             story.append(p(note,'small'))
-    story.append(p('Return entries reuse rounding: income and gains down; costs, losses, relief payments and tax paid up.','small'))
+    if report['reporting_capital'].get('full_page_references'):
+        story.append(p('Whole-pound entries use the selected form’s rounding rules. Exact calculation amounts are shown alongside them.', 'small'))
+    else:
+        story.append(p('Return entries reuse rounding: income and gains down; costs, losses, relief payments and tax paid up.','small'))
 
     story.append(CondPageBreak(96))
     heading('2. Foreign income details')
@@ -236,7 +240,7 @@ def summary_pdf(report, generated_on=None):
 
     if report['countries']:
         heading(foreign.DIVIDEND_TITLE)
-        story.append(p(foreign.DIVIDEND_NOTE, 'small'))
+        story.append(p(foreign.dividend_note(report), 'small'))
         rows, total = foreign.dividend_filing(report)
         records(rows, [100, 56, 95, 72, 69, 62, 69] if total else [125, 68, 135, 95, 100])
         if total:
@@ -319,7 +323,7 @@ def summary_pdf(report, generated_on=None):
         records(details, [128, 82, 82, 72, 78, 81])
         story.append(p(foreign.DETAIL_NOTE, 'small'))
         if gift_restriction:
-            story.append(p(foreign.GIFT_AID_CREDIT_NOTE, 'small'))
+            story.append(p(foreign.gift_aid_credit_note(report), 'small'))
     if report.get('ftcr_reconciliation'):
         table(['Withholding to allowable credit', 'Amount', 'Reduction'],
               [[stage, money(amount), money(reduction) if reduction is not None else '']
@@ -348,11 +352,12 @@ def summary_pdf(report, generated_on=None):
     capital_rows.append(['Net gain / loss (exact)', *(exact_net(rows) for _, rows in capital_groups)])
     widths = [175, 116, 116, 116] if unlisted else [243, 140, 140]
     table(['Description', *(label for label, _ in capital_groups)], capital_rows, widths, numeric=True, bold_last=True)
-    share_range, share_boxes = capital_references(shares)
-    option_range, option_boxes = capital_references(options)
+    full_references = report['reporting_capital'].get('full_page_references', False)
+    share_range, share_boxes = capital_references(shares, full_page_references=full_references)
+    option_range, option_boxes = capital_references(options, full_page_references=full_references)
     story.append(p(f'Listed shares: SA108 boxes {share_range} {share_boxes} - Net gain/loss uses exact calculations, no rounding ','small'))
     if unlisted:
-        unlisted_range, unlisted_boxes = capital_references(unlisted)
+        unlisted_range, unlisted_boxes = capital_references(unlisted, full_page_references=full_references)
         story.append(p(f'Unlisted shares: SA108 boxes {unlisted_range} {unlisted_boxes}. Net gain/loss uses exact calculations.','small'))
     story.append(p(f'{other_assets}: boxes {option_range} {option_boxes}. Net gain/loss uses exact calculations, no rounding','small'))
     if reference and report.get('supporting_computation_scope'):

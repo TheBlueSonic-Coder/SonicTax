@@ -38,20 +38,20 @@ Use `investor` in place of `demo` for your own store. Add `--port 8532` to use a
 ## macOS command-line setup (untested)
 
 > [!NOTE]
-> SonicTax v0.1.3 has been tested on Windows 11 x64. The macOS steps are experimental. The Python dependencies resolve to macOS wheels for both Apple Silicon and Intel, but the application has not been run on a Mac. Start with the fictional demo.
+> SonicTax targets Windows 11 x64. The macOS steps are experimental. The Python dependencies resolve to macOS wheels for both Apple Silicon and Intel, but the application has not been run on a Mac. Start with the fictional demo.
 
 1. Install standard [Python 3.14 for macOS](https://www.python.org/downloads/macos/). Choose the macOS installer for a **3.14** release. If Terminal cannot find `python3.14` after installation, close and reopen Terminal.
-2. Download the [v0.1.3 source ZIP](https://github.com/TheBlueSonic-Coder/SonicTax/releases/download/v0.1.3/SonicTax-v0.1.3.zip) and extract it. In Terminal, run the commands below. Adjust the `cd` path if you extracted it somewhere other than Downloads.
+2. Download the [v0.1.4 source ZIP](https://github.com/TheBlueSonic-Coder/SonicTax/releases/download/v0.1.4/SonicTax-v0.1.4.zip) and extract it. In Terminal, run the commands below. Adjust the `cd` path if you extracted it somewhere other than Downloads.
 
 ```bash
-cd "$HOME/Downloads/SonicTax-v0.1.3"
+cd "$HOME/Downloads/SonicTax-v0.1.4"
 python3.14 --version
 python3.14 -m venv .venv
 ./.venv/bin/python -m pip install --only-binary=:all: 'nicegui==4.0.0' 'reportlab==4.4.9'
 ./.venv/bin/python -m pip check
 ```
 
-This uses the NiceGUI and ReportLab versions from v0.1.3 and lets pip choose the matching macOS dependencies. The Windows dependency lock is specific to Windows x64.
+This uses the NiceGUI and ReportLab versions from this release and lets pip choose the matching macOS dependencies. The Windows dependency lock is specific to Windows x64.
 
 ### Try the fictional demo
 
@@ -81,11 +81,15 @@ Open [your investor store in the browser](http://127.0.0.1:8531/). On later laun
 
 1. Stop SonicTax and copy the entire investor folder to a separate local backup location. Keep the previous program folder so you can return to it if needed.
 2. Extract the new release into a separate program folder and run **Install SonicTax.cmd** there. Installation touches the program's Python environment only.
-3. Start the new release. For a supported older database schema, the launcher first saves a verified copy to a sibling folder named after the store with `-upgrade-backups` appended. The command window shows the exact backup path. SonicTax stops if verification fails. Keep backups on storage you control.
+3. Carry your annual policies forward as described below, then start the new release. For a supported older database schema, the launcher first saves a verified copy to a sibling folder named after the store with `-upgrade-backups` appended. The command window shows the exact backup path. SonicTax stops if verification fails. Keep backups on storage you control.
 4. To restore, close SonicTax, move the current investor folder aside and copy the whole verified backup into a new folder at the original store location. Use the previous compatible program version with the restored store. Keep both copies until you have checked your imports, reviews and settings.
 
 See [data storage and privacy](PRIVACY.md) before sharing output or filing a public report.
 
+### Keep annual policy updates when upgrading
+
+Keep the old program folder and extract the new release into a separate folder. After installing the new environment and before starting the new copy, run `.\sonictax\SonicPolicy.cmd upgrade 'C:\path\to\previous SonicTax'` from the new release folder on Windows. On macOS run `./.venv/bin/python -B ./sonictax/sonic_policy.py upgrade '/path/to/previous SonicTax'`. Use your actual previous program folder. The command carries forward published policy revisions and local selections. [SonicPolicy upgrade procedure](../sonictax/SONICPOLICY.md#carry-policies-forward-when-upgrading-sonictax).
+
 ## Annual tax policies
 
-Open **Settings > Tax-year policies** for the year selected in the header. Reviewed policies are available automatically. If an upgraded store shows a local override, confirm the offered restoration or deactivation for that year. SonicTax keeps the previous selection. Reopen **Export** and regenerate affected PDFs.
+Reviewed annual policies are available on first launch. Use the year selector under **Settings → Tax-year policies** to check the active revision and any qualification. Use [SonicPolicy](../sonictax/SONICPOLICY.md) for reviewed policy updates and legacy recovery.

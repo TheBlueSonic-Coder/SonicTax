@@ -14,6 +14,7 @@ from cgt_db.investor_policies import load_policy_settings
 from cgt_db.repository import database_revision, transaction, StaleRevision
 from annual_policy_resolution import AnnualPolicies, resolve_annual_policies
 from annual_policy_store import local_policy_files
+from cgt_matching.annual_return_policy import capital_policy_mismatch
 from cgt_db.tax_policy_store import FILE_NAME as LEGACY_LIABILITY_FILE
 from cgt_db.treaty_defaults import CONDITIONS, save_local_rule
 from cgt_matching.application_confirmations import load_share_confirmations
@@ -156,16 +157,6 @@ def _annual_snapshot(result):
     return replace(result, share_calculation=result.independent_share_calculation, partial_share_pools=False)
 
 
-def _capital_policy_mismatch(liability, reporting):
-    if liability is None or reporting is None:
-        return ''
-    if liability.annual_exemption != reporting.capital.annual_exempt_amount_individual:
-        return 'The liability and reporting policies have different individual CGT exemptions.'
-    if liability.cgt_change != reporting.capital.rate_change_review_from:
-        return 'The liability and reporting policies have different CGT rate-change dates.'
-    return ''
-
-
 def load_export(directory, year, method, result, revision, *, allow_unreviewed=False):
     policies = resolve_annual_policies(directory, year, allow_unreviewed=allow_unreviewed)
     personal_raw, record, personal_error = _load_personal_record(directory, year)
@@ -209,7 +200,7 @@ def load_export(directory, year, method, result, revision, *, allow_unreviewed=F
     claim_raw, claim, comparison = None, {}, None
     settings, eligibility = {}, ()
     decisions = reviewed_interest(income, year=year)[0] if policies.reporting is not None else ()
-    mismatch = _capital_policy_mismatch(policy, policies.reporting)
+    mismatch = capital_policy_mismatch(policy, policies.reporting)
     report = build_return_report(year, personal, annual, None if mismatch or basis_needs_review else liability, decisions,
                                  scoped_partials=True, affected_capital=affected_capital,
                                  capital_policy=policy if profile and profile.uk_resident_confirmed and not mismatch else None,

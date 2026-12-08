@@ -1,0 +1,12 @@
+{
+  "format_version": 1,
+  "selected": 1,
+  "publications": {
+    "1": {
+      "sha256": "472236722cbe9efa5ce05873bf0b9a396e0e4199d66a17c7ecc17836db2f0953",
+      "review": "SonicTax annual policy consolidation (4b587be, 7 December 2026)",
+      "qualification": "The 2026/27 estimate uses SonicTax’s existing rounding convention pending the final HMRC Self Assessment tax calculation worksheet for this year."
+    }
+  },
+  "pending": ""
+}
