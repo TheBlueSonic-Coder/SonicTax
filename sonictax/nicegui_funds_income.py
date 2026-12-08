@@ -27,6 +27,7 @@ from interest_payments import (CATEGORIES as INTEREST_CATEGORIES, ORDINARY, SYEP
 from sonictax_components import button
 from application_presenter import TREATMENTS, exact_sum, money, plain, tax_year_label
 from application_review import issue_family, source_day
+from cgt_matching.treasury_catalogue import fiscal_data_source, price_value
 from treasury_bill_evidence import local_treasury_auction, treasury_broker_amounts
 from treasury_bill_reviews import TreasuryBillDraft, TreasuryBillEdit
 from withholding_payments import (CASH_TREATMENTS, ORIGINAL_FX, TAX_TREATMENTS, WithholdingDraft,
@@ -1260,6 +1261,7 @@ def treasury_bill_section(state, income, issues, save, focus, render):
     if income is None:
         note('Open Results & Review to calculate Treasury bill redemptions.')
         return
+    auction_resources = {}
     for issue in issues:
         note(issue.message)
     calculated = {item.redemption: item for item in income.treasury_bill_redemptions}
@@ -1287,7 +1289,11 @@ def treasury_bill_section(state, income, issues, save, focus, render):
                              f'Sterling difference {money(scenario.difference_gbp)}')
                     note(f'Redemption: USD {redemption.redemption_usd} × {redemption.redemption_rate.gbp_per_unit} '
                          f'on {redemption.maturity_date} = {money(redemption.redemption_gbp)}')
-                    if redemption.qualification:
+                    if fiscal_data_source(redemption.auction_source, redemption.cusip, redemption.issue_date):
+                        version = redemption.auction_source.rpartition('=')[2]
+                        ui.link(f'U.S. Treasury Fiscal Data · catalogue {version}', redemption.auction_source,
+                                new_tab=True)
+                    elif redemption.qualification:
                         ui.link('Verified Treasury auction result', redemption.auction_source, new_tab=True)
                     note(f'Excluded commission: {redemption.commission.copy_abs()} {redemption.commission_currency} · IBKR dated spot rates')
                     advanced(lambda: ui.code(json.dumps(plain(redemption), indent=2), language='json'),
@@ -1299,20 +1305,20 @@ def treasury_bill_section(state, income, issues, save, focus, render):
                 note(f'Sterling difference {money(bill.difference_gbp)} · Taxable profit {money(bill.taxable_profit_gbp)}')
                 with ui.expansion('Edit reviewed evidence', value=focus == candidate.redemption and bool(
                         state.review_return)).classes('pilot-full').mark('dds-review-evidence'):
-                    treasury_bill_form(state, candidate, save, render)
+                    treasury_bill_form(state, candidate, save, render, auction_resources)
             else:
-                treasury_bill_form(state, candidate, save, render)
+                treasury_bill_form(state, candidate, save, render, auction_resources)
             advanced(broker_details, 'Broker dates and source references')
 
 
-def treasury_bill_form(state, candidate, save, render):
+def treasury_bill_form(state, candidate, save, render, auction_resources):
     inventory = state.funds_inventory
     draft = state.treasury_bill_draft
     # Keep edits tied to the exact candidate, including both source versions.
     if draft and draft.edit.candidate != candidate:
         draft = None
     old = candidate.saved_review
-    auction, auction_issue = local_treasury_auction(candidate)
+    auction, auction_issue = local_treasury_auction(candidate, resources=auction_resources)
     verified = (auction.issue_date, auction.maturity_date, auction.price_per_100, auction.result_url) if auction else ()
     saved_terms = (old.issue_date.isoformat(), old.maturity_date.isoformat(),
                    str(old.price_per_100), old.auction_source) if old else ()
@@ -1321,7 +1327,18 @@ def treasury_bill_form(state, candidate, save, render):
         candidate, *terms, old.acquisition_date.isoformat() if old else '',
         old.entitlement_evidence if old else '', False)
     initial = (edit.issue_date, edit.maturity_date, edit.price_per_100, edit.auction_source)
-    read_only = bool(auction and not auction_issue and initial == verified)
+
+    def matches_auction(values):
+        if not verified or values[:2] != verified[:2]:
+            return False
+        try:
+            return price_value(values[2]) == price_value(verified[2])
+        except ValueError:
+            return False
+
+    retained_api = bool(old and initial[3] == old.auction_source
+                        and fiscal_data_source(old.auction_source, old.cusip, old.issue_date))
+    read_only = bool(not auction_issue and matches_auction(initial) and (retained_api or initial[3] == verified[3]))
     disabled = state.saving or bool(draft and draft.stale)
     revision = draft.revision if draft else inventory.revision
     inputs = []
@@ -1334,13 +1351,16 @@ def treasury_bill_form(state, candidate, save, render):
     )
     if read_only:
         with ui.column().classes('pilot-dds-auction').mark('dds-auction-summary'):
-            ui.label('Verified Treasury auction').classes('pilot-strong')
+            version = initial[3].rpartition('=')[2] if retained_api else auction.catalogue_version
+            source_label = (f'U.S. Treasury Fiscal Data · catalogue {version}'
+                            if version else 'Individually reviewed TreasuryDirect PDFs')
+            ui.label(source_label).classes('pilot-strong')
             with ui.row().classes('gap-x-4 gap-y-1'):
                 for (title, marker), value in zip(fields[:3], initial[:3], strict=True):
                     with ui.row().classes('items-baseline gap-1'):
                         note(title)
                         ui.label(value).mark(marker)
-            ui.link('Official auction evidence', auction.result_url, new_tab=True).mark('dds-auction-source')
+            ui.link('Official auction evidence', initial[3], new_tab=True).mark('dds-auction-source')
 
     note('Select the acquisition date supported by your evidence.')
     trade, settlement = candidate.trade_date, candidate.settlement_date
@@ -1359,9 +1379,10 @@ def treasury_bill_form(state, candidate, save, render):
     if not read_only:
         if auction_issue:
             note(auction_issue)
-        elif old and saved_terms != verified:
-            note('The saved terms differ from the retained TreasuryDirect evidence. Compare them before confirming.')
-            note(f'TreasuryDirect records {auction.issue_date} · {auction.maturity_date} · USD {auction.price_per_100} per $100.')
+        elif old and not matches_auction(saved_terms):
+            source_name = 'Treasury Fiscal Data' if auction.catalogue_version else 'TreasuryDirect'
+            note(f'The saved terms differ from the retained {source_name} evidence. Compare them before confirming.')
+            note(f'{source_name} records {auction.issue_date} · {auction.maturity_date} · USD {auction.price_per_100} per $100.')
         with ui.element('div').classes('pilot-dds-grid'):
             for (title, marker), value in zip(fields, initial, strict=True):
                 with ui.column().classes('pilot-full gap-1'):
@@ -1387,9 +1408,10 @@ def treasury_bill_form(state, candidate, save, render):
         ui.label(' / '.join(values)).classes('pilot-strong')
         note('Commission excluded from DDS')
     actions = ui.row().classes('pilot-full items-center gap-x-4 gap-y-1').mark('dds-actions')
+    confirmation = ('I confirm the acquisition entitlement date.' if read_only and None not in amounts
+                    else 'I confirm the auction terms, broker amounts and acquisition date.')
     with actions:
-        checked = ui.checkbox('I confirm the auction terms, broker amounts and acquisition date.',
-                              value=edit.reviewed).mark('dds-confirm')
+        checked = ui.checkbox(confirmation, value=edit.reviewed).mark('dds-confirm')
     for field in (*inputs, acquisition, reason, checked):
         field.set_enabled(not disabled)
     if draft and draft.message:

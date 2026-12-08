@@ -121,17 +121,22 @@ def validate_review(review, year):
             or type(review.acquisition_date) is not date
             or not isinstance(review.entitlement_evidence, str)):
         raise ValueError('Provide confirmed purchase entitlement and original Treasury auction terms for this tax year.')
-    _validate_terms(review.issue_date, review.maturity_date, review.price_per_100, review.auction_source, year)
+    _validate_terms(review.issue_date, review.maturity_date, review.price_per_100, review.auction_source, year,
+                    review.cusip)
     if not review.issue_date <= review.acquisition_date < review.maturity_date:
         raise ValueError('Provide confirmed purchase entitlement and original Treasury auction terms for this tax year.')
 
 
-def _validate_terms(issue, maturity, price, source, year):
+def _validate_terms(issue, maturity, price, source, year, cusip):
     if (type(issue) is not date or type(maturity) is not date
             or not isinstance(price, Decimal) or not price.is_finite() or not ZERO < price <= 100
             or not 0 < (maturity - issue).days <= 366
             or not date(year, 4, 6) <= maturity <= date(year + 1, 4, 5)):
         raise ValueError('Provide confirmed purchase entitlement and original Treasury auction terms for this tax year.')
+    from .treasury_catalogue import fiscal_data_source
+
+    if fiscal_data_source(source, cusip, issue):
+        return
     link = urlsplit(source)
     if (link.scheme != 'https' or link.netloc not in ('www.treasurydirect.gov', 'treasurydirect.gov')
             or not link.path.startswith('/instit/annceresult/press/preanre/') or not link.path.endswith('.pdf')):
@@ -174,10 +179,11 @@ def _redemption_result(candidate, dates, terms, purchase, maturity, periods, par
     # The Flex action can be booked on the preceding day.
     if not _redemption_dates_match(candidate, maturity_day):
         raise ValueError('The contractual maturity and broker action/report dates do not reconcile.')
-    days = (maturity_day - issue_day).days
-    # Compare the exact discount per $100 through both possible leap-year
-    # denominators. A sensitive boundary requires separate review.
-    if (Decimal(100) - price) * 365 <= Decimal('0.5') * days:
+    months = (maturity_day.year - issue_day.year) * 12 + maturity_day.month - issue_day.month
+    months += maturity_day.day > issue_day.day
+    discount = Decimal(100) - price
+    # ITTOIA 2005 s430(2) counts each remaining part-month as a twelfth.
+    if discount * 12 <= Decimal('0.5') * months:
         raise ValueError('Original issue does not clearly pass the DDS discount test. Review tranche or other treatment.')
     _verify_period_coverage(periods, (candidate.account,),
                             Coverage(issue_day, maturity_day, True, True))
@@ -246,6 +252,7 @@ def prepare_treasury_bills(db, profile, year, cutoff, reviews, *, historical_clo
     from treasury_bill_evidence import local_treasury_auction
 
     historical_only = historical_closed_refs is not None
+    auction_resources = {}
     start, end = date(year, 4, 6), min(cutoff, date(year + 1, 4, 5))
     rows = db.execute("""
         WITH bill_contracts AS (
@@ -385,12 +392,13 @@ def prepare_treasury_bills(db, profile, year, cutoff, reviews, *, historical_clo
                 evidence = _settlement_evidence(candidate, buy, parsed)
                 if not evidence:
                     raise ValueError('Confirm the original auction terms and purchase entitlement date.')
-                auction, auction_issue = local_treasury_auction(candidate, input_hashes=auction_inputs)
+                auction, auction_issue = local_treasury_auction(
+                    candidate, input_hashes=auction_inputs, resources=auction_resources)
                 if auction_issue:
                     raise ValueError(auction_issue)
                 issue_day, maturity_day = date.fromisoformat(auction.issue_date), date.fromisoformat(auction.maturity_date)
                 terms = (issue_day, maturity_day, Decimal(auction.price_per_100), auction.result_url)
-                _validate_terms(*terms, year)
+                _validate_terms(*terms, year, candidate.cusip)
                 if issue_terms[identity] and issue_terms[identity] != {terms[:3]}:
                     raise ValueError('The saved original auction terms conflict with the verified terms for this CUSIP.')
                 if not issue_day < trade_date < settlement < maturity_day:

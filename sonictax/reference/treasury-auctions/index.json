@@ -1,0 +1,18 @@
+{
+  "format_version": 1,
+  "auctions": {
+    "912797KZ9": {
+      "issue_date": "2024-04-30",
+      "maturity_date": "2024-08-27",
+      "price_per_100": "98.267889",
+      "offering": {
+        "url": "https://www.treasurydirect.gov/instit/annceresult/press/preanre/2024/A_20240423_1.pdf",
+        "sha256": "4348dc1fae9dae145585d3f621b7649eb62dd7463322a53a11bb8da4852ca42d"
+      },
+      "result": {
+        "url": "https://www.treasurydirect.gov/instit/annceresult/press/preanre/2024/R_20240424_2.pdf",
+        "sha256": "a53145d6f08f366522f033f5c97ae5f40ec3eb544bc06c84bda0fe527f54791a"
+      }
+    }
+  }
+}
