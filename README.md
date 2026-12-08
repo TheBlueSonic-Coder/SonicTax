@@ -24,6 +24,12 @@ See the [full installation guide](docs/INSTALL.md) for further information.
 
 Mac users can try the [macOS command-line setup (untested)](docs/INSTALL.md#macos-command-line-setup-untested).
 
+## SonicTax v0.1.3 demo
+
+This 44-second walkthrough uses fictional IBKR Flex data to show the import, Results & Review, and how to export and preview the supporting capital gains computation PDF.
+
+https://github.com/user-attachments/assets/0cd4e6b8-6a14-4563-8b5a-157efa446beb
+
 ## What it covers
 
 - Ordinary share disposals using same-day matching, qualifying acquisitions in the following 30 days and the Section 104 pool.
