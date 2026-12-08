@@ -41,10 +41,10 @@ Use `investor` in place of `demo` for your own store. Add `--port 8532` to use a
 > SonicTax targets Windows 11 x64. The macOS steps are experimental. The Python dependencies resolve to macOS wheels for both Apple Silicon and Intel, but the application has not been run on a Mac. Start with the fictional demo.
 
 1. Install standard [Python 3.14 for macOS](https://www.python.org/downloads/macos/). Choose the macOS installer for a **3.14** release. If Terminal cannot find `python3.14` after installation, close and reopen Terminal.
-2. Download the [v0.1.4 source ZIP](https://github.com/TheBlueSonic-Coder/SonicTax/releases/download/v0.1.4/SonicTax-v0.1.4.zip) and extract it. In Terminal, run the commands below. Adjust the `cd` path if you extracted it somewhere other than Downloads.
+2. Download the [v0.1.5 source ZIP](https://github.com/TheBlueSonic-Coder/SonicTax/releases/download/v0.1.5/SonicTax-v0.1.5.zip) and extract it. In Terminal, run the commands below. Adjust the `cd` path if you extracted it somewhere other than Downloads.
 
 ```bash
-cd "$HOME/Downloads/SonicTax-v0.1.4"
+cd "$HOME/Downloads/SonicTax-v0.1.5"
 python3.14 --version
 python3.14 -m venv .venv
 ./.venv/bin/python -m pip install --only-binary=:all: 'nicegui==4.0.0' 'reportlab==4.4.9'
@@ -85,6 +85,10 @@ Open [your investor store in the browser](http://127.0.0.1:8531/). On later laun
 4. To restore, close SonicTax, move the current investor folder aside and copy the whole verified backup into a new folder at the original store location. Use the previous compatible program version with the restored store. Keep both copies until you have checked your imports, reviews and settings.
 
 See [data storage and privacy](PRIVACY.md) before sharing output or filing a public report.
+
+### Treasury review rollback
+
+If you save a Treasury Fiscal Data bill review in v0.1.5 or later, restore the full pre-upgrade investor backup before opening the store in v0.1.4. Keep the newer investor folder separately so you can return to it with a compatible version. Follow the restore steps above.
 
 ### Keep annual policy updates when upgrading
 

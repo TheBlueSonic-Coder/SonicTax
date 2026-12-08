@@ -71,6 +71,16 @@ def validate_candidate(path):
     return document, identity, policy
 
 
+def validate_candidate_pair(catalogue, identity, candidate):
+    other = 'reporting' if identity.component == 'liability' else 'liability'
+    year = identity.tax_year_start
+    activation = catalogue.activations.get((other, year))
+    if activation and activation.selected is not None:
+        _, _, counterpart = validate_definition(catalogue.document(other, year, activation.selected))
+        pair = (candidate, counterpart) if other == 'reporting' else (counterpart, candidate)
+        validate_pair(*pair)
+
+
 def atomic_write(path, data):
     temporary = None
     try:
@@ -99,7 +109,13 @@ def apply_publication(root, current, name, definitions, activation, *, stage_pai
         atomic_write(root / name, activation)
 
 
-def publish(root, draft, review, qualification='', *, stage_pair=False):
+def check_selection(catalogue, expected, component, year):
+    key = component, year
+    if expected is not None and catalogue.activations.get(key) != expected.activations.get(key):
+        raise ValueError('The publication record changed. Refresh the catalogue and review the current revision.')
+
+
+def publish(root, draft, review, qualification='', *, stage_pair=False, expected_catalogue=None):
     raw = read_bytes(draft)
     _, identity, _ = parse_definition(raw)
     component, year = identity.component, identity.tax_year_start
@@ -110,6 +126,7 @@ def publish(root, draft, review, qualification='', *, stage_pair=False):
     item = Publication(digest, review.strip(), qualification.strip())
     with _locked(root / '.sonicpolicy'):
         catalogue = read_catalogue(root)
+        check_selection(catalogue, expected_catalogue, component, year)
         previous = catalogue.activations.get((component, year), Activation(None, {}))
         if previous.publications.get(previous.selected) == item:
             catalogue.approved_bytes(component, year, previous.selected)
@@ -125,8 +142,9 @@ def publish(root, draft, review, qualification='', *, stage_pair=False):
         return revision
 
 
-def export_update(root, component, year, output):
+def export_update(root, component, year, output, *, expected_catalogue=None):
     catalogue = read_catalogue(root)
+    check_selection(catalogue, expected_catalogue, component, year)
     validate_catalogue(catalogue)
     activation = catalogue.activations.get((component, year))
     if activation is None or activation.selected is None:
@@ -250,9 +268,10 @@ def upgrade(root, previous_program):
     return len(writes)
 
 
-def rollback(root, component, year, revision, *, stage_pair=False):
+def rollback(root, component, year, revision, *, stage_pair=False, expected_catalogue=None):
     with _locked(root / '.sonicpolicy'):
         catalogue = read_catalogue(root)
+        check_selection(catalogue, expected_catalogue, component, year)
         catalogue.approved_bytes(component, year, revision)
         previous = catalogue.activations[component, year]
         state = Activation(revision, previous.publications)
@@ -331,13 +350,7 @@ def main(arguments=None):
     try:
         if action == 'validate':
             _, identity, candidate = validate_candidate(options.file)
-            other = 'reporting' if identity.component == 'liability' else 'liability'
-            catalogue = read_catalogue(root)
-            activation = catalogue.activations.get((other, identity.tax_year_start))
-            if activation and activation.selected is not None:
-                _, _, counterpart = validate_definition(catalogue.document(other, identity.tax_year_start, activation.selected))
-                pair = (candidate, counterpart) if other == 'reporting' else (counterpart, candidate)
-                validate_pair(*pair)
+            validate_candidate_pair(read_catalogue(root), identity, candidate)
             print(f'{identity.component} {identity.tax_year_start} · {identity.model_version} · {identity.sha256}')
         elif action == 'copy':
             document, _, _ = validate_candidate(options.file)

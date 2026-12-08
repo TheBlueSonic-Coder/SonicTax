@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.1.5
+
+### Offline Treasury bill evidence
+
+- The bundled Treasury Fiscal Data catalogue supplies original auction terms for supported bills without making network requests. Reviewed TreasuryDirect documents and manual issuer evidence remain available.
+- The deeply discounted securities (DDS) screen now uses complete calendar months plus any remaining part of a month. Versions v0.1.0–v0.1.4 used elapsed days. Near the threshold, this could include a redemption incorrectly as DDS savings income or leave a qualifying bill unresolved. [ITTOIA 2005 section 430](https://www.legislation.gov.uk/ukpga/2005/5/section/430).
+- Recalculation retests previously saved Treasury bill reviews. Cases that fail the corrected original-issue discount test stay in review for the applicable treatment. If you relied on an affected calculation or tax export, recalculate the relevant year and review the earlier figures. The tax effect depends on the applicable treatment and your other tax inputs.
+
+- **Treasury review rollback.** If you save a Treasury Fiscal Data bill review in v0.1.5 or later, restore the full pre-upgrade investor backup before opening the store in v0.1.4. Keep the newer investor folder separately so you can return to it with a compatible version. [Upgrade and restore guide](docs/INSTALL.md#treasury-review-rollback).
+
 ## v0.1.4
 
 ## Annual policies and SonicPolicy

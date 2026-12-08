@@ -13,7 +13,9 @@ from cgt_matching.application_confirmations import load_share_confirmations
 from cgt_matching.application_income import load_income_reviews, save_income_reviews
 from cgt_matching.application_request import effective_share_confirmations
 from cgt_matching.treasury_bills import TreasuryBillReview, prepare_treasury_bills, validate_review
+from cgt_matching.treasury_catalogue import fiscal_data_source
 from funds_income import ClassificationSave
+from treasury_bill_evidence import local_treasury_auction
 
 
 @dataclass(frozen=True)
@@ -48,6 +50,17 @@ def submit_treasury_bill(directory, draft, year):
             Decimal(edit.price_per_100.strip()), edit.auction_source.strip(),
             date.fromisoformat(edit.acquisition_date), edit.entitlement_evidence.strip(), edit.reviewed)
         validate_review(review, year)
+        if fiscal_data_source(review.auction_source, review.cusip, review.issue_date):
+            old = displayed.saved_review
+            terms = (review.issue_date.isoformat(), review.maturity_date.isoformat(),
+                     review.price_per_100, review.auction_source)
+            saved_terms = ((old.issue_date.isoformat(), old.maturity_date.isoformat(),
+                            old.price_per_100, old.auction_source) if old else ())
+            if terms != saved_terms:
+                auction, issue = local_treasury_auction(displayed)
+                if issue or auction is None or terms != (auction.issue_date, auction.maturity_date,
+                                                         Decimal(auction.price_per_100), auction.result_url):
+                    raise ValueError('The proposed terms do not match the verified local Treasury Fiscal Data record.')
         if review.maturity_date != displayed.broker_report_date:
             raise ValueError('The contractual maturity must match the broker report date for this workflow.')
         if review.acquisition_date not in (displayed.trade_date, displayed.settlement_date):
