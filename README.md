@@ -9,7 +9,7 @@ SonicTax is a local UK investment tax calculator for individual investors using 
 ## Why SonicTax ?
 
 I quickly discovered my investment and trading history was complicated and unable to find other CGT calculators that covered all my situations.
-Moving from  Google Sheet with complex JavaScript's to developing a full Python and SQLite then finally adding a front end GUI we are now here.
+Moving from  Google Sheets with complex JavaScript's to developing a full Python and SQLite then finally adding a front end GUI we are now here.
 
 Contributors are welcome! if you find a bug, have features / ideas, please open an [issue](https://github.com/TheBlueSonic-Coder/SonicTax/issues) or **pull request**
 
@@ -52,6 +52,10 @@ Follow the [fictional transfer walkthrough](sonictax/sonictax_static/demo/transf
 Read [data storage and privacy](docs/PRIVACY.md) before sharing any output. See [running the regression tests](docs/TESTING.md) and [third-party notices](THIRD-PARTY-NOTICES.md) for technical details.
 
 Report bugs and ask project questions in [GitHub Issues](https://github.com/TheBlueSonic-Coder/SonicTax/issues). See the [contribution guidance](CONTRIBUTING.md) and use fictional data in public reports. Follow the [security reporting policy](SECURITY.md) for vulnerabilities.
+
+## Future planned updates
+
+Adding support for more brokers, first to be Trading 212.
 
 ## Licence
 
