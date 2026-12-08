@@ -4,7 +4,8 @@ from datetime import date
 from decimal import Decimal as D, InvalidOperation
 import re
 from typing import Optional
-from cgt_matching.annual_policy_data import bundled_years, bundled_policy, load_bundled_policies, require_fields
+from cgt_matching.annual_policy_data import (bundled_years, bundled_policy, definition_parts, load_bundled_policies,
+                                             published_revision, require_fields, verify_bundled_resource)
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,7 @@ def _bundled_liability(year):
 
 
 def liability_from_definition(identity, definition):
+    require_supported_liability_year(identity.tax_year_start)
     require_fields(definition, ('parameters',), 'Liability definition')
     values = definition['parameters']
     require_fields(values, AMOUNTS | TUPLE_FIELDS.keys() | {'cgt_change'}, 'Liability parameters')
@@ -105,14 +107,27 @@ def liability_from_definition(identity, definition):
     return policy
 
 
+def require_supported_liability_year(year):
+    if year >= 2027:
+        raise ValueError('Personal tax liability is unavailable. The current model does not support the separate savings rates and '
+                         'allowance ordering from 2027/28. A calculation engine update is required.')
+
+
+def historical_liability_policy(year, revision):
+    return liability_from_definition(*definition_parts(published_revision('liability', year, revision)))
+
+
 POLICIES = load_bundled_policies('liability', _bundled_liability)
 
 
 def liability_policy(year):
+    if type(year) is int:
+        require_supported_liability_year(year)
     if type(year) is not int or year not in POLICIES:
         if type(year) is int and year in bundled_years('liability'):
             raise ValueError('The bundled personal liability policy is incompatible for this tax year.')
         raise ValueError('Personal tax liability is unavailable for this tax year. A supported personal liability policy is required.')
+    verify_bundled_resource('liability', year)
     return POLICIES[year]
 
 

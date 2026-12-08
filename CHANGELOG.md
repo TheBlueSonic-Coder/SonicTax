@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.4
+
+## Annual policies and SonicPolicy
+
+- SonicTax now loads approved annual policies from one versioned catalogue. Superseded revisions remain available for audit and rollback. **Settings → Tax-year policies** shows the current revision and any qualification.
+- Use **SonicPolicy** to validate and install a reviewed policy update, inspect its revision history, or roll back. Policy-only updates can be installed independently of an application release.
+- **When upgrading, keep your previous program folder.** Back up your investor folder, extract the new release into a separate program folder, and install its dependencies. Before first launch, run `.\sonictax\SonicPolicy.cmd upgrade 'C:\path\to\previous SonicTax'` from the new folder. This carries forward separately installed policies, review history and deliberate local selections. [Installation and upgrade guide](https://github.com/TheBlueSonic-Coder/SonicTax/blob/v0.1.4/docs/INSTALL.md)
+
+## Calculation and reporting scope
+
+This release includes liability and Self Assessment reporting policies for 2023/24–2025/26. It includes a qualified 2026/27 liability estimate. Standard 2026/27 Self Assessment reporting in SonicTax awaits verification of the applicable HMRC forms. The 2027/28 liability model is outside this release. [Calculation scope](https://github.com/TheBlueSonic-Coder/SonicTax/blob/v0.1.4/docs/CALCULATIONS.md)
+
 ## v0.1.3
 
 - Added built-in annual liability policies for 2023/24 through 2026/27 and Self Assessment mappings through 2025/26.

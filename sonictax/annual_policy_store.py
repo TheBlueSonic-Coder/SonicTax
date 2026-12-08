@@ -15,13 +15,13 @@ from time import monotonic, sleep
 from cgt_db.repository import StaleRevision
 from cgt_db.tax_policy import liability_from_definition
 from cgt_db.tax_policy_store import LegacyLiabilityBinding, legacy_liability_override, policy_values
+from cgt_matching.annual_policy_data import MAX_POLICY_BYTES as MAX_UPLOAD_BYTES
 from cgt_matching.annual_policy_data import (MODELS, bundled_document, bundled_years, definition_parts,
     normalise_definition, read_policy_json, require_fields, verify_bundled_resource)
-from cgt_matching.annual_return_policy import return_from_definition
+from cgt_matching.annual_return_policy import filing_definition, return_from_definition, validate_sa108_references
 
 
 COMPONENTS = tuple(MODELS)
-MAX_UPLOAD_BYTES = 128 * 1024
 _MAX_STORE_BYTES = 32 * 1024 * 1024
 _STORE = 'annual-policies/policies.json'
 _LEGACY_STORE = 'annual-policies/revisions.json'
@@ -184,7 +184,7 @@ def _update(directory, expected, operation):
         return PolicyStore(sha256(raw).hexdigest(), state.selections)
 
 
-def validate_definition(document, year=None, component=None):
+def validate_definition(document, year=None, component=None, *, check_references=True):
     document = normalise_definition(document, component, year)
     identity, values = definition_parts(document)
     try:
@@ -192,6 +192,8 @@ def validate_definition(document, year=None, component=None):
             policy = liability_from_definition(identity, values)
         else:
             policy = return_from_definition(identity, values, references=document.get('references', ()))
+            if check_references:
+                validate_sa108_references(policy)
     except (KeyError, TypeError) as error:
         raise ValueError('Policy fields have unsupported types.') from error
     return document, identity, policy
@@ -214,7 +216,9 @@ def export_definition(document):
 def saved_policy(entry, year, component):
     if not isinstance(entry, dict) or 'definition' not in entry:
         raise ValueError('Invalid saved annual policy.')
-    return validate_definition(entry['definition'], year, component)
+    # The resolver adopts canonical references for a matching legacy copy and
+    # checks the supplied references before previewing different contents.
+    return validate_definition(entry['definition'], year, component, check_references=False)
 
 
 def bundled_definition(component, year):
@@ -249,7 +253,7 @@ def selected_definition(directory, state, year, component):
 
 
 def copy_policy(source, year):
-    document, identity, _ = validate_definition(source)
+    document, identity, policy = validate_definition(source)
     policy_key(year, identity.component)
     if year <= identity.tax_year_start:
         raise ValueError('Choose an earlier tax year to copy.')
@@ -260,6 +264,7 @@ def copy_policy(source, year):
     if identity.component == 'liability':
         values['parameters']['cgt_change'] = None
     else:
+        values['filing'] = filing_definition(policy)
         values['sa108'].update(rate_change_review_from=None, rate_change_adjustment_box=None)
         values['capital_adjustment'] = None
     return document

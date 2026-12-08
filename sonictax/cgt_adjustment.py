@@ -7,7 +7,7 @@ from decimal import Context, Decimal, localcontext
 
 from cgt_db.annual_liability import _capital, _penny
 from cgt_db.income_tax_baseline import calculate_personal_income
-from cgt_db.tax_policy import liability_policy
+from cgt_db.tax_policy import historical_liability_policy
 from cgt_matching.reporting_precision import REPORTING_TOLERANCE
 from cgt_matching.sa108_reporting import LISTED_SHARES, OTHER_ASSETS, UNLISTED_SHARES
 
@@ -103,7 +103,10 @@ def box51_evidence(result, liability, *, policy=None, paper_amounts=None, paper_
         if futures.result is None or futures.requirements or futures.technical_error or futures.qualifications:
             return evidence
         facts += futures.result.rows
-    historical = liability_policy(2024)
+    try:
+        historical = historical_liability_policy(2024, 1)
+    except (OSError, ValueError):
+        return evidence
     policy = historical if policy is None else policy
     if any(getattr(policy, field) != getattr(historical, field) for field in
            ('year', 'cgt_change', 'cgt_before', 'cgt_after', 'basic_limit', 'annual_exemption')):

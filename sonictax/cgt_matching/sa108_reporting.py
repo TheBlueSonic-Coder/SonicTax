@@ -409,12 +409,18 @@ def validate_calculation_year(tax_year_start):
 
 
 def has_sa108_policy(tax_year_start):
-    return any(policy.tax_year_start == tax_year_start for policy in SA108_POLICIES)
+    try:
+        sa108_policy(tax_year_start)
+    except Sa108ReportingError:
+        return False
+    return True
 
 
 def sa108_policy(tax_year_start):
     """Select a reviewed policy; unsupported years fail closed."""
-    for policy in SA108_POLICIES:
-        if policy.tax_year_start == tax_year_start:
-            return policy
-    raise Sa108ReportingError('No reviewed SA108 policy for tax year')
+    from .annual_return_policy import resolve_return_policy
+    try:
+        capital = resolve_return_policy(tax_year_start).capital
+    except (OSError, ValueError) as error:
+        raise Sa108ReportingError('No reviewed SA108 policy for tax year') from error
+    return next((policy for policy in SA108_POLICIES if policy == capital), capital)

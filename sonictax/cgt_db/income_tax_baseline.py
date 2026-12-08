@@ -7,7 +7,7 @@ provides the pre-relief income-tax baseline needed before HS263 can be applied.
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal, ROUND_DOWN, localcontext
 from typing import Optional
-from .tax_policy import LiabilityPolicy, liability_policy
+from .tax_policy import LiabilityPolicy, liability_policy, require_supported_liability_year
 
 
 ZERO = Decimal(0)
@@ -98,6 +98,7 @@ def calculate_baseline(inputs, policy, allowance_allocation=None):
     function rejects Scottish non-savings rates because taxpayer region remains
     a review input rather than an assumption.
     """
+    require_supported_liability_year(policy.year)
     inputs = _resolved_inputs(inputs, policy)
     if inputs.taxpayer_region != 'England, Wales or Northern Ireland':
         raise ValueError('This baseline implements England, Wales or Northern Ireland rates only')
@@ -174,6 +175,7 @@ def calculate_personal_income(non_savings, savings, dividends, gross_reliefs=ZER
     dividends T-N-S. Test intersections of the income/allowance bounds and
     rate/nil-rate boundaries; there is no rounded grid or floating-point search.
     """
+    require_supported_liability_year(policy.year)
     with localcontext(Context(prec=200)):
         amounts = (non_savings, savings, dividends, gross_reliefs)
         if any(not isinstance(v, Decimal) or not v.is_finite() or v < ZERO for v in amounts):

@@ -28,7 +28,9 @@ def _selected_policy(year, policy):
         return liability_policy(year)
     if not isinstance(policy, LiabilityPolicy) or policy.year != year:
         raise ValueError('Liability policy must match the selected tax year')
+    from .tax_policy import require_supported_liability_year
     from .tax_policy_store import policy_values
+    require_supported_liability_year(year)
     parse_liability_values(policy_values(policy))
     return policy
 

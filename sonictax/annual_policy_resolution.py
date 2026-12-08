@@ -6,12 +6,8 @@ from dataclasses import dataclass, field, replace
 
 from annual_policy_store import active_entry, legacy_liability_binding, read_store, saved_policy
 from cgt_db.tax_policy_store import ResolvedLiability, resolve_liability
-from cgt_matching.annual_policy_data import PolicyIdentity, REVIEWED_YEARS, bundled_years
+from cgt_matching.annual_policy_data import PolicyIdentity, Publication, bundled_publication, catalogue_status
 from cgt_matching.annual_return_policy import ReturnPolicy, resolve_return_policy, validate_sa108_references
-
-
-ROUNDING_2026 = ('The 2026/27 estimate uses SonicTax’s existing rounding convention pending the '
-                 'final HMRC Self Assessment tax calculation worksheet for this year.')
 
 
 @dataclass(frozen=True)
@@ -20,6 +16,8 @@ class PolicyStatus:
     detail: str = ''
     local_entry: dict | None = field(default=None, compare=False, repr=False)
     local_identity: PolicyIdentity | None = None
+    revision: int | None = None
+    publication: Publication | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +46,7 @@ class AnnualPolicies:
 def _resolve(directory, store, year, component, allow_unreviewed):
     entry = None
     default = None
+    revision, publication = bundled_publication(component, year)
     try:
         if component == 'liability':
             default = resolve_liability(None, year)
@@ -56,14 +55,8 @@ def _resolve(directory, store, year, component, allow_unreviewed):
             validate_sa108_references(default)
     except (ValueError, OSError) as error:
         default = None
-        if year in bundled_years(component):
-            unavailable = PolicyStatus('Unsupported or incompatible', str(error))
-        elif year in REVIEWED_YEARS[component]:
-            unavailable = PolicyStatus('Missing', 'The bundled annual policy resource is missing. Repair the installation.')
-        elif (component, year) == ('reporting', 2026):
-            unavailable = PolicyStatus('Not yet available', '2026/27 Self Assessment reporting awaits verified HMRC forms.')
-        else:
-            unavailable = PolicyStatus('Unsupported or incompatible', str(error))
+        label, detail = catalogue_status(component, year)
+        unavailable = PolicyStatus(label, detail or str(error), revision=revision, publication=publication)
 
     try:
         entry = active_entry(directory, store, year, component) if store is not None else None
@@ -80,8 +73,8 @@ def _resolve(directory, store, year, component, allow_unreviewed):
                     message += ' ' + unavailable.detail
                 if allow_unreviewed:
                     message += ' Development preview only. Do not use these figures for filing.'
-                    if (component, year) == ('liability', 2026):
-                        message += ' ' + ROUNDING_2026
+                    if publication and publication.qualification:
+                        message += ' ' + publication.qualification
                 status = PolicyStatus('Local policy — requires review', message, entry, identity)
                 return (local, '', status) if allow_unreviewed else (None, message, status)
             if component == 'liability' and local.legacy is not None:
@@ -93,9 +86,9 @@ def _resolve(directory, store, year, component, allow_unreviewed):
 
     if default is None:
         return None, unavailable.detail, unavailable
-    if (component, year) == ('liability', 2026):
-        return default, '', PolicyStatus('Available with qualifications', ROUNDING_2026)
-    return default, '', PolicyStatus('Included — reviewed SonicTax policy')
+    detail = publication.qualification if publication is not None else ''
+    label = 'Available with qualifications' if detail else 'Included — reviewed SonicTax policy'
+    return default, '', PolicyStatus(label, detail, revision=revision, publication=publication)
 
 
 def resolve_annual_policies(directory, year, *, allow_unreviewed=False, store=None):

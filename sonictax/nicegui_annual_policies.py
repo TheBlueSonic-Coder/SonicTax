@@ -12,7 +12,7 @@ from nicegui import ui
 from annual_policy_resolution import resolve_annual_policies
 from annual_policy_store import (COMPONENTS, MAX_UPLOAD_BYTES, apply_policy, copy_policy, export_definition,
     parse_definition, read_store, restore_previous, restore_reviewed, selected_definition)
-from cgt_matching.annual_policy_data import bundled_years, sa108_edition
+from cgt_matching.annual_policy_data import MODELS, bundled_years, catalogue_years, sa108_edition
 from cgt_matching.sa108_reporting import SA108_CATEGORIES
 from cgt_db.repository import StaleRevision
 from nicegui_investor_setup import rows_table
@@ -199,26 +199,39 @@ def tax_year_policies(state, use_year, *, show_policy_management):
     folder = state.service.directory
     generation = state.generation
     year = state.year
+    status_year = year
     component = 'reporting' if state.token == 'annual-reporting-policy' else 'liability'
     store = candidate = policies = None
     busy = False
     message = ''
 
-    def load_snapshot():
+    def load_snapshot(target):
         snapshot = read_store(folder)
-        return snapshot, resolve_annual_policies(folder, state.year, store=snapshot)
+        return snapshot, resolve_annual_policies(folder, target, store=snapshot)
 
     async def load():
         nonlocal store, policies, message
+        target = status_year
         try:
-            store, policies = await state.worker(load_snapshot)
+            snapshot, resolved = await state.worker(load_snapshot, target)
         except (ValueError, OSError) as error:
-            store = policies = None
-            message = str(error)
-        if state.generation == generation:
+            snapshot = resolved = None
+            if target == status_year:
+                message = str(error)
+        if state.generation == generation and target == status_year:
+            store, policies = snapshot, resolved
             summary.refresh()
             if show_policy_management:
                 render.refresh()
+
+    async def select_status_year(event):
+        nonlocal status_year, policies, message
+        if busy:
+            return
+        status_year = event.value
+        policies, message = None, ''
+        summary.refresh()
+        await load()
 
     async def save(expected, action, *args, feedback, success):
         nonlocal store, candidate, busy, message
@@ -270,8 +283,14 @@ def tax_year_policies(state, use_year, *, show_policy_management):
                 ui.label(status.label).classes('pilot-strong').mark(f'policy-summary-{part}')
             if status.detail:
                 ui.label(status.detail).classes('pilot-caption')
+            if status.publication is not None:
+                ui.label(f'Revision {status.revision} · {MODELS[part]} · {status.publication.review}').classes(
+                    'pilot-caption').mark(f'policy-revision-{part}')
             if status.local_entry is not None:
-                recovery(part, status.local_entry)
+                if show_policy_management:
+                    recovery(part, status.local_entry)
+                else:
+                    ui.label('Use SonicPolicy to recover this legacy policy selection.').classes('pilot-caption')
         if policies.liability is not None:
             values = policies.liability.values
             with ui.expansion('Rates and allowances').classes('pilot-full'):
@@ -286,7 +305,7 @@ def tax_year_policies(state, use_year, *, show_policy_management):
             ui.label(message).props('role=status').mark('policy-status')
 
     def recovery(part, entry):
-        target, expected = state.year, store.version
+        target, expected = status_year, store.version
         bundled = target in bundled_years(part)
         title = f'Restore reviewed {part} policy' if bundled else f'Stop using local {part} policy'
         success = 'Reviewed policy restored.' if bundled else 'Local policy deactivated.'
@@ -427,6 +446,8 @@ def tax_year_policies(state, use_year, *, show_policy_management):
 
     with ui.column().classes('pilot-panel pilot-editor').style('gap: 8px'):
         ui.label('Tax-year policies').classes('pilot-strong')
+        ui.select({start: _year_label(start) for start in sorted({year, *catalogue_years()}, reverse=True)},
+                  label='Policy status year', value=year, on_change=select_status_year).mark('policy-status-year')
         with ui.element('div').classes('pilot-full').props('aria-live=polite'):
             summary()
         if show_policy_management:

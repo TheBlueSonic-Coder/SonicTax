@@ -11,7 +11,8 @@ from cgt_db.pension_relief import PENSION_AMOUNT, RELEVANT_EARNINGS
 from cgt_db.interest import ORDINARY_INTEREST, SECURITIES_LENDING_INTEREST
 from cgt_db.income_reporting import TAXABLE_FUND_INTEREST
 from cgt_db.interest_classification import load_reviewed_interest_classifications
-from cgt_db.tax_policy import liability_policy
+from cgt_db.tax_policy import liability_policy, parse_liability_values
+from cgt_db.tax_policy_store import policy_snapshot
 from cgt_matching.share_aggregation import aggregate_listed_shares, aggregate_unlisted_shares
 from cgt_matching.option_aggregation import aggregate_standalone_options
 from cgt_matching.sa108_reporting import LISTED_SHARES, UNLISTED_SHARES, ReportingCompleteness
@@ -21,7 +22,7 @@ from cgt_adjustment import box51_evidence
 from application_presenter import exact_sum, money
 from cgt_matching.reporting_precision import REPORTING_TOLERANCE
 from cgt_matching.annual_return_policy import validate_sa108_references
-from cgt_matching.annual_return_policy import CAPITAL_FIELDS, resolve_return_policy
+from cgt_matching.annual_return_policy import CAPITAL_FIELDS, filing_definition, resolve_return_policy
 
 GIFT_AID_NOTE = ('Your Gift Aid donations require sufficient qualifying UK Income Tax or Capital Gains Tax '
                  'to cover the tax reclaimed by charities. An additional tax charge applies where this '
@@ -76,6 +77,24 @@ def reporting_metadata(year, *, policy=None):
 
 def paper_box(box):
     return box.replace(' ', ' box ', 1)
+
+
+def ftcr_box_label(box):
+    return 'box 2' if box == 'F1 2' else paper_box(box)
+
+
+def filing_column(reference):
+    return reference.split()[1] if reference in ('F2 B', 'F3 E', 'F3 F') else reference
+
+
+def claim_columns(report):
+    layout = report.get('filing_layout', {}).get('foreign_dividends')
+    if layout is None:
+        return 'the corresponding foreign-income claim columns'
+    claim, taxable = layout['claim'], layout['taxable']
+    if (claim, taxable) == ('F3 E', 'F3 F'):
+        return 'F3 claim/taxable columns E/F'
+    return f'claim column {claim} and taxable column {taxable}'
 
 
 def entry(box, description, exact=None, rounding='down'):
@@ -340,7 +359,7 @@ def _paper_cgt_income(report, personal, liability, mapping, capital_policy):
         gift, pension = personal.get('gift_aid_donations_gbp'), liability.get('gross_pension_gbp')
         if any(value is None or value != value.to_integral_value() for value in (gift, pension)):
             return None
-    policy = liability_policy(2024) if capital_policy is None else capital_policy
+    policy = capital_policy
     rounded_employment = employment.to_integral_value(rounding=ROUND_DOWN)
     if rounded_employment <= exact_income and rounded_employment - policy.personal_allowance >= policy.basic_limit + reliefs:
         # Verified employment alone exhausts the band even with full PA. Other
@@ -483,8 +502,10 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
         report['metadata'] = reporting_metadata(year, policy=mapping)
         report['reporting_identity'] = asdict(mapping.identity)
         report['reporting_entries'] = dict(mapping.entries)
+        report['filing_layout'] = filing_definition(mapping)
         report['reporting_capital'] = dict(
             section_labels={section.category: section.label for section in mapping.capital.sections},
+            full_page_references=mapping.explicit_filing,
             adjustment_box=mapping.capital.rate_change_adjustment_box,
             disposal_value_filing_threshold=mapping.capital.disposal_value_filing_threshold,
             annual_exempt_amount_individual=mapping.capital.annual_exempt_amount_individual)
@@ -506,15 +527,15 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
     if report.get('scoped_partial'):
         notes.append('Annual boxes are shown where the excluded holdings cannot affect them. Other boxes remain pending.')
     p = personal or {}
-    # The published SA100 TR4 references agree across these three reviewed filing years.
-    # Exact figures are shown as a cross-check against the investor's receipts.
-    if year in (2023, 2024, 2025):
+    if relief_boxes := mapping.filing['personal_reliefs']:
         personal_reliefs = []
         if liability is not None and liability.get('pension_relief'):
-            personal_reliefs.append(('SA100 TR4 box 1', 'Gross eligible relief-at-source pension contribution',
+            personal_reliefs.append((f"SA100 {paper_box(relief_boxes['pension'])}",
+                                     'Gross eligible relief-at-source pension contribution',
                                      liability['pension_relief']['gross_gbp']))
         if p.get('gift_aid_donations_gbp'):
-            personal_reliefs.append(('SA100 TR4 box 5', 'Gift Aid payments made in the year',
+            personal_reliefs.append((f"SA100 {paper_box(relief_boxes['gift_aid'])}",
+                                     'Gift Aid payments made in the year',
                                      p['gift_aid_donations_gbp']))
         if personal_reliefs:
             report['personal_reliefs'] = tuple(personal_reliefs)
@@ -529,9 +550,13 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
                                   for issue in getattr(income, 'reporting_requirements', ()))
     if fund_savings_tax_review:
         savings_box = paper_box(mapping.entries['overseas_savings_total'][0])
+        columns = mapping.filing['fund_savings']
+        guidance = (f"Report the gross figures in column {filing_column(columns['gross'])}. "
+                    f"Column {filing_column(columns['taxable'])} uses gross income if you claim credit, "
+                    'or income after any allowable deduction if you do not. '
+                    if columns else 'Check the gross and taxable columns in the applicable SA106 notes. ')
         report['fund_savings_tax_review'] = (
-            'Foreign tax on fund savings needs a separate review. Report the gross figures in column B. '
-            'Column F uses gross income if you claim credit, or income after any allowable deduction if you do not. '
+            'Foreign tax on fund savings needs a separate review. ' + guidance +
             f'Complete SA106 {savings_box} once that treatment is established.')
         notes.append(report['fund_savings_tax_review'])
     source_facts = (getattr(income,'source_facts',()) if prepared is not None else annual.source_facts if annual is not None else ())
@@ -586,7 +611,11 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
             if all(events.get(f.source,{}).get('subCategory') in ('COMMON','REIT') for f in gb):
                 uk_dividends = _sum(f.exact_gbp for f in gb)
             else:
-                notes.append('Some UK dividends lack company-versus-fund reporting evidence; boxes 4/5 are not guessed.')
+                if mapping.explicit_filing:
+                    box = paper_box(mapping.entries['uk_dividends'][0])
+                    notes.append(f'Some UK dividends lack company-versus-fund reporting evidence; SA100 {box} is pending.')
+                else:
+                    notes.append('Some UK dividends lack company-versus-fund reporting evidence; boxes 4/5 are not guessed.')
         elif income is not None and income.reporting_totals is not None and all(r.taxable_dividends_gbp == ZERO for r in income.reporting_totals):
             uk_dividends = ZERO
         if blocked_income('dividends', 'GB'):
@@ -754,7 +783,7 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
             notes.append(report['unmapped_foreign_lending'])
         report['calculated_credit'] = liability.get('ftcr_gbp') if liability is not None and not fund_savings_tax_review else None
         claim_box = mapping.entries['ftcr'][0]
-        related = 'F3 claim/taxable columns E/F' if claim_box == 'F1 2' else 'the corresponding foreign-income claim columns'
+        related = claim_columns(report)
         notes.append(f'No input-bound approved FTCR claim is present: {paper_box(claim_box)} and {related} are not finalised. Calculated credit is not an approved claim; no historical approval is reused.')
         report['sa108'] = (_capital_section(result, 'options', notes, year, mapping) +
                            _capital_section(result, 'shares', notes, year, mapping, independent_shares=independent_shares))
@@ -786,9 +815,25 @@ def build_return_report(year, personal, result, liability=None, interest_decisio
                 losses_box = f'{page} {section.losses_box}'
                 if gains_box in paper or losses_box in paper:
                     paper_sections[section.category] = (paper.get(gains_box), paper.get(losses_box))
-            report['box51'] = box51_evidence(result, liability, policy=capital_policy,
+            adjustment_liability, adjustment_policy = liability, capital_policy
+            if (record := report['policy_snapshot']) is not None:
+                try:
+                    bound = parse_liability_values(record['values'])
+                    if (bound.year != year or policy_snapshot(bound, record['origin'], record['provenance']) != record
+                            or (capital_policy is not None and capital_policy != bound)):
+                        raise ValueError('Box 51 liability policy does not match its calculation.')
+                    adjustment_policy = bound
+                except (KeyError, TypeError, ValueError):
+                    adjustment_liability = None
+            elif adjustment_policy is None:
+                try:
+                    adjustment_policy = liability_policy(2024)
+                except (OSError, ValueError):
+                    adjustment_liability = None
+            report['box51'] = box51_evidence(result, adjustment_liability, policy=adjustment_policy,
                 paper_amounts=paper_sections, paper_brought_used=paper[policy.brought_forward_loss_boxes[0]],
-                paper_income=_paper_cgt_income(report, p, liability, mapping, capital_policy))
+                paper_income=_paper_cgt_income(report, p, adjustment_liability, mapping, adjustment_policy)
+                if adjustment_liability is not None else None)
         else:
             report['box51'] = dict(amount=None, paper_amount=None, reason=(
                 f"One main CGT rate period applies for {report['metadata']['year_label']}."
@@ -842,7 +887,10 @@ def ftcr_filing_instruction(report):
     box = paper_box(entries[0]['box'])
     gift = (report.get('liability') or {}).get('gift_aid', {})
     if gift.get('ftcr_restriction_gbp') and report['calculated_credit'] == ZERO:
-        return (f'Gift Aid limits the allowable credit for SA106 {box} to £0. Columns E and F show '
+        layout = report.get('filing_layout', {}).get('foreign_dividends')
+        columns = (f"Columns {filing_column(layout['claim'])} and {filing_column(layout['taxable'])}"
+                   if layout else 'The relevant claim and taxable columns')
+        return (f'Gift Aid limits the allowable credit for SA106 {box} to £0. {columns} show '
                 'the Foreign Tax Credit Relief method. If you choose deduction relief, follow the SA106 notes. '
                 f'If you ask HMRC to calculate FTCR online, leave {box} blank.')
     return (f'Enter the SA106 {box} amount only for self-calculated FTCR. '
@@ -890,7 +938,7 @@ def apply_ftcr_choice(report, state):
     if not report['sa106']:
         return
     reference = report['sa106'][0]['box']
-    claim_box = 'box 2' if reference == 'F1 2' else paper_box(reference)
+    claim_box = ftcr_box_label(reference)
     if state['choice']==APPLICATION and state['claim'] is not None:
         box, label, rounding = report['reporting_entries']['confirmed_ftcr']
         report['sa106'][0] = entry(box, label, state['claim'], rounding)

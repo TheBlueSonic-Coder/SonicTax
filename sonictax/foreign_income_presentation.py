@@ -6,18 +6,26 @@ from decimal import Context, Decimal, localcontext
 
 from application_presenter import money
 from ftcr_choice import APPLICATION, ONLINE
-from return_reporting import entry, paper_box
+from return_reporting import entry, ftcr_box_label, paper_box
 
 
 DIVIDEND_TITLE = 'Dividends from foreign companies · SA106 return entries'
-DIVIDEND_NOTE = ('Enter each tax treatment on its own row. Dividends without withholding carry no FTCR claim. '
-                 'For the paper return, round gross income down and treaty-limited foreign tax up '
-                 'after adding amounts within each treatment.')
 DETAIL_TITLE = 'Supporting FTCR calculation'
 DETAIL_NOTE = ('Amounts are shown to two decimal places. Withholding is shown net of linked broker corrections. '
                'Use the return-entry table above for filing.')
-GIFT_AID_CREDIT_NOTE = ('The UK credit limits by source are before the Gift Aid restriction. '
-                        'The SA106 box 2 entry uses the aggregate credit after the restriction.')
+
+
+def dividend_note(report):
+    entries = report['reporting_entries']
+    return ('Enter each tax treatment on its own row. Dividends without withholding carry no FTCR claim. '
+            f"For the paper return, round gross income {entries['foreign_dividends'][2]} and "
+            f"treaty-limited foreign tax {entries['treaty_tax'][2]} after adding amounts within each treatment.")
+
+
+def gift_aid_credit_note(report):
+    box = ftcr_box_label(report['reporting_entries']['ftcr'][0])
+    return ('The UK credit limits by source are before the Gift Aid restriction. '
+            f'The SA106 {box} entry uses the aggregate credit after the restriction.')
 
 
 def whole(amount):
@@ -77,8 +85,7 @@ def dividend_filing(report):
     """Read the annual report's aggregates. Only distinct evidenced treatments need separate entries."""
     entries = report['reporting_entries']
     gross_box, tax_box = (entries[key][0] for key in ('foreign_dividends', 'treaty_tax'))
-    verified_f3 = (report['year'] in (2023, 2024, 2025)
-                   and (gross_box, tax_box, entries['ftcr'][0]) == ('F2 B', 'F2 C', 'F1 2'))
+    columns = report.get('filing_layout', {}).get('foreign_dividends')
     rows = []
     taxable_entries = []
     for country in report['countries']:
@@ -87,17 +94,18 @@ def dividend_filing(report):
             row = {'Country': country['name'], 'HMRC code': country['hmrc_code'] or 'Pending',
                    'Treatment': treatment, f'{gross_box} gross £': whole(gross),
                    f'{tax_box} tax £': tax_entry}
-            if verified_f3:
+            if columns:
                 taxable = gross if claim != 'Pending' and country['hmrc_code'] else None
-                row.update({'F3 E claim': claim, 'F3 F taxable £': whole(taxable)})
+                row.update({f"{columns['claim']} claim": claim, f"{columns['taxable']} taxable £": whole(taxable)})
                 taxable_entries.append(taxable)
             rows.append(row)
     total = ''
-    if rows and verified_f3:
+    if rows and columns:
         complete = (report['foreign_dividend_population_complete'] and
                     all(amount is not None for amount in taxable_entries))
         value = f'£{sum(map(int, taxable_entries)):,}' if complete else 'Pending'
-        total = f'SA106 F3 box 6 · Total taxable foreign dividends · {value}'
+        total_box, total_label = columns['total']
+        total = f'SA106 {paper_box(total_box)} · {total_label} · {value}'
     return rows, total
 
 
